@@ -28,9 +28,13 @@ type Backend struct {
 	now        func() time.Time
 	meName     string
 	prefs      map[string]string
-	lists      []*model.ChatList
-	favs       map[string]bool // favourite stickers, by message
-	acc        *model.Account  // see demoAccount
+	// transfers are what moves, and files the messages whose file is here,
+	// by chat and ID (transfer.go).
+	transfers []model.Transfer
+	files     map[string]bool
+	lists     []*model.ChatList
+	favs      map[string]bool // favourite stickers, by message
+	acc       *model.Account  // see demoAccount
 	// media holds the pictures of stickers sent with SendNewSticker, by
 	// chat and message ID.
 	media      map[string][]byte

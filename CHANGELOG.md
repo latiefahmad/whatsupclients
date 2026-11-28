@@ -9,6 +9,20 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.36] - 2026-11-28
+
+### ✨ New
+
+- **Every file on its way, in view** - a picture, video, document or voice
+  message now shows how far its upload or download has got: a ring that fills
+  up around an X, then the percentage and the time left. A click on the X
+  cancels it, and an upload canceled before it goes takes its message with it.
+
+- **Pictures that wait for you** - a picture that isn't here yet has a pill
+  with its size in its corner: a click downloads it, and a click on its ring
+  stops it. A stopped picture waits for you instead of starting over, and the
+  video and status viewers show the same progress.
+
 ## [v1.9.35] - 2026-11-28
 
 ### ✨ New

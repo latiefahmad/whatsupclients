@@ -152,6 +152,13 @@ Gotchas already found in the pinned version (v0.10.x):
   the phone answers with a file encrypted under a fresh key it doesn't send (the
   answer's `messageSecret` is empty, and no copy's key opens it), so a sticker asks
   once and is marked gone when the file fails its hash check.
+- hypermeow says nothing of how far a file has got. Its media requests carry the context
+  they're asked for with, so one made with a transfer's (`beginTransfer`,
+  `internal/wa/transfer.go`) has its body counted by the HTTP client
+  (`progressTransport`), and canceling it cancels that context. A transfer ends after
+  its `MediaEvent`, or the pill would offer the download again for a frame. A message
+  whose upload is canceled is removed. A picture that downloads by itself shows its
+  ring only after `transferGrace`.
 - A sticker app's pack is a `stickerPackMessage`: a zip ("WhatsApp Sticker Pack Keys",
   mms type `sticker-pack`) of its stickers, named in the message, and the tray icon,
   plus a picture ("WhatsApp Sticker Pack Thumbnail Keys", `thumbnail-sticker-pack`).
@@ -456,6 +463,9 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    the Performance settings (switches for animations, smooth scrolling and
                    GIF/sticker autoplay, and an Advanced page of memory and CPU knobs with
                    live memory numbers; app prefs kept in the package's `perf`) in perf.go;
+                   files uploading and downloading (the pill in a picture's corner, with its
+                   size, then the percentage and the time left beside a ring around an X; the
+                   ring alone on documents, audio and in the viewers) in transfer.go;
                    view once messages (opened once, screenshots blocked) in viewonce.go; posting your own status
                    (its menus, the text composer, photos through the send view) in statuspost.go;
                    Status privacy (the audiences, one chosen; an audience's people; an audience of
@@ -751,7 +761,7 @@ go run ./cmd/screenshot -compare info.png -crop 0,0,795,1597 -win 2560,1600 -rig
     -scale 1.5616 -view info -infoscroll 7 -infooffset 40
 # Render one overlay with demo data (menu, accounts, loginaccounts, slash, slashkick, slashcalc, slashschedule, slashrun, scheduled, ghost (/ghost; open a
 #                     group: -ochat work), chatmenu, mute, lists, msgmenu, stickermenu, emoji, sticker, viewer, forward, forwardpick, reply, replyphoto, linkpreview, invite, groupedit (a group's info being edited: -ochat fams, groupname/groupdesc/groupphoto), picview, linkbar (the WhatsApp links bar), channellink,
-# delete, select, edit, edits, reactions (who reacted: -ochat work), stickerreact (sticker reactions on the chat's last messages), stickerring (20 of them around a bubble), stickerreactors (who gave them), reactpicker (the reaction picker, with its Sticker tab), statusviews (your status's Viewed by sheet), mention, mentioned, shortcode (the :emoji: picker), votes (a poll's or event's votes: -ochat design or fams), search (WHATSUP_DEMO_SEARCH=<query>), membersearch, listsearch (the chat list's search, the same variable), listchip, newlist, listpick (a bot's list of choices: -ochat shop), reactbar (a hovered message's React button's), report (Report's question for the last message received), selectchats, applock (setting it up), applockon, lockscreen, afklist (the AFK list settings), zoombubble, zoommenu, privacy (also
+# delete, select, edit, edits, reactions (who reacted: -ochat work), transfers (files uploading and downloading: -ochat ibuk -h 2400), stickerreact (sticker reactions on the chat's last messages), stickerring (20 of them around a bubble), stickerreactors (who gave them), reactpicker (the reaction picker, with its Sticker tab), statusviews (your status's Viewed by sheet), mention, mentioned, shortcode (the :emoji: picker), votes (a poll's or event's votes: -ochat design or fams), search (WHATSUP_DEMO_SEARCH=<query>), membersearch, listsearch (the chat list's search, the same variable), listchip, newlist, listpick (a bot's list of choices: -ochat shop), reactbar (a hovered message's React button's), report (Report's question for the last message received), selectchats, applock (setting it up), applockon, lockscreen, afklist (the AFK list settings), zoombubble, zoommenu, privacy (also
 # privacystatus, privacycommunities), pack and packtab (a sticker pack's dialog, and the picker with the chat's packs added: -ochat ririiiin), mypacks and mypacksdrag (Your stickers with them, and its first pack dragged); the Media panel:
 # gallery, gallerydocs, gallerylinks, galleryselect, chatgallery, starredall (the ⋮ menu's Starred messages); the open chat's convmenu, timer, theme,
 # encryption, addmember, invitelink, left (a group you left: -ochat fams), and its info pages perms, starred, changes;
