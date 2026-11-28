@@ -53,6 +53,7 @@ type content struct {
 	link     *model.LinkPreview
 	linkPic  []byte // the link preview's JPEG
 	extra    extraInfo
+	rich     *model.RichResponse // an AI's answer (richresponse.go)
 }
 
 // keptThumb is the thumbnail a message with content c shows: a link
@@ -126,6 +127,8 @@ func unwrapOnce(m *waE2E.Message) *waE2E.Message {
 		return m.GetGroupStatusMessageV2().GetMessage()
 	case m.GetGroupMentionedMessage().GetMessage() != nil:
 		return m.GetGroupMentionedMessage().GetMessage()
+	case m.GetBotForwardedMessage().GetMessage() != nil:
+		return m.GetBotForwardedMessage().GetMessage() // a forwarded AI answer
 	}
 	return nil
 }
@@ -204,6 +207,7 @@ func hdCopyOf(m *waE2E.Message) string {
 }
 
 func describe(m *waE2E.Message) content {
+	outer := m
 	m = unwrap(m)
 	switch {
 	case m.GetConversation() != "":
@@ -315,7 +319,7 @@ func describe(m *waE2E.Message) content {
 	case m.GetListMessage() != nil:
 		return describeList(m.GetListMessage())
 	case m.GetRichResponseMessage() != nil:
-		return richResponse(m.GetRichResponseMessage())
+		return richContent(outer, m.GetRichResponseMessage())
 	case m.GetGroupInviteMessage() != nil:
 		e := m.GetGroupInviteMessage()
 		return content{text: "Group invite: " + e.GetGroupName(), ctx: e.GetContextInfo()}
@@ -496,6 +500,7 @@ func (b *Backend) parse(ctx context.Context, evt *events.Message) (p parsed, ok 
 	msg.Text = c.text
 	msg.Time = evt.Info.Timestamp
 	msg.Link = c.link
+	msg.Rich = c.rich
 	msg.Thumb = c.keptThumb()
 	if c.kind == model.KindImage {
 		msg.Album = first(albumOf(evt.RawMessage), albumOf(m))

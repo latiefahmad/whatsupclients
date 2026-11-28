@@ -348,6 +348,16 @@ Gotchas already found in the pinned version (v0.10.x):
   messages) and marks the setting in `wz_chats.settled`, so the history's older
   copy (`setMeta`) doesn't undo it. Reading on the phone with read receipts on comes
   as a plain read receipt from your own device, not `read-self`.
+- Meta AI's answers are `richResponseMessage`s; a forwarded one comes in a
+  `botForwardedMessage`, which `unwrapOnce` opens like any envelope. What's drawn is
+  `unifiedResponse.data`, JSON of sections: markdown in WhatsApp's markup (*bold*,
+  _italic_) with markdown's blocks, code split into highlighted tokens, tables and
+  formulas; `submessages` (plain markdown, **bold**) only when it's missing. A formula
+  is a black PNG on the CDN, encrypted as a picture ("WhatsApp Image Keys"): its keys
+  are in the outer `messageContextInfo.botMetadata.unifiedResponseMutation`, under the
+  SHA-256 (hex) of its URL. It downloads through `MediaData` under a `model.RichMedia`
+  ID, is tinted to the text's color, and shows as text until then (`richresponse.go`
+  in `internal/wa` and `internal/ui`).
 - A sticker reaction is a `stickerMessage` of its own whose `messageContextInfo` points to the
   message it reacts to (a `STICKER_ANNOTATION` association, 11); taking it back is deleting
   that sticker message for everyone. It's no message here: `parse` files it under the message,
@@ -487,7 +497,9 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    the order of their tabs) in stickermanage.go, and Settings > Performance > Advanced > Stickers (Your stickers, the
                    picker's animation and keeping it open, stickers playing at once, the Lottie
                    frame rate; app prefs read into `perf`) in stickers.go; a text of one to three emojis
-                   alone, drawn big without a bubble like a sticker, in jumbo.go; the New chat panel and the
+                   alone, drawn big without a bubble like a sticker, in jumbo.go; an AI's answer
+                   (Meta AI's rich responses: headings, lists, code blocks with a copy button,
+                   tables and formulas) in richresponse.go; the New chat panel and the
                    New group flow (also "Create a similar group") in newchat.go; the settings
                    pages (profile, account, privacy, chats, media, storage, shortcuts, help) in
                    settingsdetail.go (their search in settings.go; media rows and storage
@@ -515,6 +527,8 @@ internal/wa/       hypermeow backend: pairing, events, SQLite message store, nam
                    albums (an albumMessage, then each picture pointing back to it) in album.go;
                    sticker reactions (sticker messages filed under the message they react
                    to, wz_sticker_reacts) in stickerreact.go;
+                   Meta AI's answers (richResponseMessage, forwarded ones too) and the keys
+                   of their formulas' pictures in richresponse.go;
                    polls, locations, contact cards and events (cards in bubbles) and the
                    votes and event answers they get (wz_votes) in polls.go;
                    system messages (model.KindSystem), stored with a waWeb stub as their

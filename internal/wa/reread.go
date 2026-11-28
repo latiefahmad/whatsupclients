@@ -43,7 +43,7 @@ func (s *msgStore) rereadRichResponses(ctx context.Context) error {
 		if r == nil {
 			continue
 		}
-		if t := richResponse(r).text; t != "" {
+		if t := richContent(m, r).text; t != "" {
 			fixes = append(fixes, fix{rowid: id, text: t})
 		}
 	}

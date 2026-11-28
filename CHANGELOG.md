@@ -9,6 +9,19 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.33] - 2026-11-28
+
+### ✨ New
+
+- **Meta AI's answers, drawn as on WhatsApp** - a bot's rich reply now
+  shows its headings, lists and checkboxes, quotes, code blocks with their
+  language, colored code and a copy button, tables, links and formulas,
+  instead of a plain text dump. Forwarded answers show the same way.
+
+- **Formulas as pictures** - a formula downloads as a picture and is tinted
+  to the text's color; until it arrives it shows as text. The older plain
+  text form is the fallback.
+
 ## [v1.9.32] - 2026-11-28
 
 ### ✨ New

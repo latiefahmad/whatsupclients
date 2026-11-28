@@ -219,6 +219,9 @@ type Message struct {
 	Opened, OnPhone bool
 	// Notice is what a system message (KindSystem) is about.
 	Notice Notice
+	// Rich is an AI's answer in sections (rich.go), drawn instead of Text,
+	// which holds it as plain text. Nil on every other message.
+	Rich *RichResponse
 }
 
 // StickerPack is a pack of stickers: one a sticker app made (shared in a
