@@ -13,10 +13,10 @@ import (
 // Its JSON is a 512x512 animation of a rounded blob that grows, turns and
 // fades over two seconds at 30 a second, which the player draws itself.
 func (b *Backend) demoLottie() {
-	const chat, id = "work", "work-6"
+	const chat, sender = "work", "Mas Rif"
 	var m *model.Message
 	for _, msg := range b.msgs[chat] {
-		if msg.ID == id && msg.Media == model.MediaSticker {
+		if msg.Media == model.MediaSticker && msg.Sender == sender {
 			m = msg
 			break
 		}
@@ -29,7 +29,7 @@ func (b *Backend) demoLottie() {
 	if b.media == nil {
 		b.media = map[string][]byte{}
 	}
-	b.media[chat+"/"+id] = wasBytes(demoLottieJSON)
+	b.media[chat+"/"+m.ID] = wasBytes(demoLottieJSON)
 	b.mu.Unlock()
 }
 

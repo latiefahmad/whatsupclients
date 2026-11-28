@@ -80,6 +80,7 @@ type Palette struct {
 	RowHover                         color.NRGBA // settings and info list rows
 	Danger, DangerSoft               color.NRGBA // "Log out"; "Exit group" and friends
 	RingViewed                       color.NRGBA // status ring once seen
+	RingAudience                     color.NRGBA // status ring of one shared with close friends or a custom audience
 	Verified                         color.NRGBA
 	AnnounceBg, AnnounceIcon         color.NRGBA // community announcements tile
 	ChannelAvatar, ChannelAvatarIcon color.NRGBA // channel without a picture
@@ -154,7 +155,7 @@ var darkPalette = Palette{
 
 	EmptyIcon: rgb(0x454545), RowHover: rgb(0x2d2e2e),
 	Danger: rgb(0xfb5061), DangerSoft: rgb(0xfa99a4),
-	RingViewed: rgb(0x757778), Verified: rgb(0x0085f4),
+	RingViewed: rgb(0x757778), RingAudience: rgb(0xc15add), Verified: rgb(0x0085f4),
 	AnnounceBg: rgb(0x342c21), AnnounceIcon: rgb(0xf6d78b),
 	ChannelAvatar: rgb(0x32281e), ChannelAvatarIcon: rgb(0xd3a887),
 	StatusBg: rgb(0x0f0f0f),
@@ -212,7 +213,7 @@ var lightPalette = Palette{
 
 	EmptyIcon: rgb(0xc4c9cc), RowHover: rgb(0xf6f5f4),
 	Danger: rgb(0xea0038), DangerSoft: rgb(0xb80531),
-	RingViewed: rgb(0xc2bdb8), Verified: rgb(0x0085f4),
+	RingViewed: rgb(0xc2bdb8), RingAudience: rgb(0xc15add), Verified: rgb(0x0085f4),
 	AnnounceBg: rgb(0xfdf1d8), AnnounceIcon: rgb(0xc58a13),
 	ChannelAvatar: rgb(0xf6e7da), ChannelAvatarIcon: rgb(0xa86f45),
 	StatusBg: rgb(0x0f0f0f),
