@@ -164,7 +164,11 @@ func (u *UI) replyMeta(gtx C, r model.Reply) D {
 	txt, col := statusTime(r.Time, u.now()), p.TextSecondary
 	switch {
 	case !r.Revoked.IsZero():
-		txt, col = "Deleted", p.Danger
+		tag, name := deletedLabel(r.DeletedBy, r.DeletedByMe, r.Me)
+		if name != "" {
+			tag += " " + name
+		}
+		txt, col = tag, p.Danger
 	case r.Me && r.Receipt == model.Failed:
 		txt, col = "Not sent", p.Danger
 	case r.Me && r.Receipt == model.Pending:

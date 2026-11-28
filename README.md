@@ -171,7 +171,8 @@ take WhatsApp's own colors, so everything looks the way it does on your phone.
 
 A page of its own, each with a switch and its own warning:
 
-- 🗑️ **Keep deleted messages** — messages and statuses deleted for everyone stay, marked Deleted.
+- 🗑️ **Keep deleted messages** — messages and statuses deleted for everyone stay, marked Deleted, with who deleted it
+  when that was you or a group admin.
 - 👁️ **Replay view once** — open view once messages as often as you like.
 - 👻 **`/ghost`** — read chats and statuses invisibly.
 

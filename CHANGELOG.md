@@ -9,6 +9,19 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.37] - 2026-11-28
+
+### ✨ New
+
+- **Deleted messages that stay, even yours** - with Keep deleted messages on,
+  what you delete for everyone now stays too, marked "Deleted by you". A
+  group admin's delete says who did it, and a delete that couldn't be sent
+  takes its mark back.
+
+- **Kept messages stay put** - a kept message leaves its album's grid or
+  sticker run so its mark shows, and it can't be edited or deleted for
+  everyone again.
+
 ## [v1.9.36] - 2026-11-28
 
 ### ✨ New
