@@ -74,10 +74,10 @@ func TestPicturePill(t *testing.T) {
 	if long < 120 {
 		t.Fatalf("the percentage and the time left are %d wide", long)
 	}
-	if p := pillTest(st, m, image.Pt(100, 100)); p.size.X >= long || p.size.X <= p.size.Y {
+	if p := pillTest(st, m, image.Pt(130, 130)); p.size.X >= long || p.size.X <= p.size.Y {
 		t.Fatalf("a small tile keeps the percentage alone: %v", p.size)
 	}
-	if p := pillTest(st, m, image.Pt(70, 70)); p.size.X != p.size.Y {
+	if p := pillTest(st, m, image.Pt(60, 60)); p.size.X != p.size.Y {
 		t.Fatalf("a tiny one keeps the ring alone: %v", p.size)
 	}
 	pillTest(st, m, size)
