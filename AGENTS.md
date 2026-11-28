@@ -110,7 +110,11 @@ Gotchas already found in the pinned version (v0.10.x):
   whole process per-monitor aware at init.
 - `material.List`'s scrollbar turns thumb drags into "scroll by N items" against a length
   re-estimated from the visible rows, so the thumb drifts from the pointer. Use
-  `u.scrollList` (`internal/ui/scrollbar.go`) for every list.
+  `u.scrollList` (`internal/ui/scrollbar.go`) for every list. The open chat has a bar of
+  its own (`messageList`, `convscroll.go`) over the loaded messages. Don't load a page
+  while its thumb is dragged: the thumb's place is then on older messages, and a thumb
+  near the top read page after page. Nor make it stand for the whole chat: in one of
+  10k messages a pixel skipped too many to find any.
 - Gio's shaper keeps up to 1000 color-emoji bitmaps decoded at the font's full 136x128
   (70 KB each) for good. The emoji picker draws its emojis as pictures from
   `u.emojiImgs` instead (`emojiimg.go`); scrolling it through Labels pinned ~70 MB.
@@ -380,6 +384,11 @@ Gotchas already found in the pinned version (v0.10.x):
   WhatsApp shows none in a channel, in a community's announcements or on a sticker message
   (`takesStickers`), and its phones can't give one yet, so the reaction picker's Sticker tab is
   an extra feature (`prefStickerReact`).
+- GitHub's API gives 60 requests an hour to an address without a login, shared by
+  everyone behind it (a carrier's NAT used them all within 20 minutes of each reset).
+  When it answers 403 or 429, `update.Check` reads the latest release from github.com's
+  redirects (`checkWeb`: `releases/latest` goes to `releases/tag/<tag>`) and HEADs the
+  files by name, which don't count. Downloads never used the API.
 
 If a doc and the source disagree, trust the source for the pinned version. If you bump a
 dependency, re-read the changelog and fix any deprecations in the same change.
@@ -435,7 +444,7 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                     shortcodes (":mo" offers matching emojis over the composer, a typed
                     ":moai:" becomes 🗿, Discord style) in shortcode.go; scheduled
                     messages as bubbles after a chat's newest (send now, edit, cancel) and
-                   the AFK bar above the chat list in scheduled.go; saved messages (Settings >
+                   the AFK bar above the chat list in scheduled.go; saved messages (Settings > Extra features >
                    Snippets, the snippets /snippet send offers in the slash picker, their {variables}
                    and /catch's payload dialog) in snippets.go; and
                    the Extra features settings page in extras.go (the app's own features,

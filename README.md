@@ -141,7 +141,7 @@ without opening a single menu.
 
 ### Snippets
 
-Save the messages you send over and over in *Settings > Snippets*, then send one with
+Save the messages you send over and over in *Settings > Extra features > Snippets*, then send one with
 `/snippet send`. The picker offers them as you type. Text can carry variables, filled in
 when you send: `{name}`, `{first}`, `{mention}`, `{chat}`, `{me}`, `{quote}`, `{greeting}`,
 `{date}`, `{time}` and `{day}`. Unknown `{...}` stays as it is; `\{name}` sends it literally.

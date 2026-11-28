@@ -105,7 +105,7 @@ var settingsViews = map[string]struct {
 	"advanced":      {settingPerformance, "advanced"},
 	"stickers":      {settingPerformance, "stickers"},
 	"extras":        {settingExtras, ""},
-	"snippets":      {settingSnippets, ""},
+	"snippets":      {settingExtras, "snippets"},
 	"afklist":       {settingAFKList, ""},
 	"gray":          {settingExtras, "gray"},
 	"help":          {settingHelp, ""},
@@ -122,9 +122,6 @@ func (u *UI) openSettings(k int) {
 	s.stale = true
 	s.snippets = nil
 	s.afk = nil
-	if k == settingSnippets {
-		u.loadSnippetSettings()
-	}
 }
 
 // openSettingsSub opens a page inside the open category.
@@ -133,6 +130,10 @@ func (u *UI) openSettingsSub(sub string) {
 	s.sub = sub
 	s.detailList.Position = layout.Position{}
 	s.stale = true
+	s.snippets = nil
+	if sub == "snippets" {
+		u.loadSnippetSettings()
+	}
 }
 
 // settingsRows returns the open page's rows. They are listed again only
@@ -149,7 +150,7 @@ func (u *UI) settingsRows() []settingsSection {
 // category to the list. Editing a profile field is cancelled first.
 func (u *UI) settingsBack() {
 	s := &u.settings
-	if s.detail == settingSnippets+1 && s.snippets != nil && s.snippets.editing {
+	if s.sub == "snippets" && s.snippets != nil && s.snippets.editing {
 		u.loadSnippetSettings()
 		return
 	}
@@ -162,10 +163,6 @@ func (u *UI) settingsBack() {
 	case s.sub != "":
 		u.openSettingsSub("")
 	default:
-		if s.detail == settingSnippets+1 {
-			s.snippets = nil
-			s.page = nil
-		}
 		if s.detail == settingAFKList+1 {
 			s.afk = nil
 			s.page = nil
@@ -206,6 +203,8 @@ func (u *UI) settingsTitle() string {
 		return "Advanced"
 	case "stickers":
 		return "Stickers"
+	case "snippets":
+		return "Snippets"
 	}
 	if k := knobNamed(strings.TrimPrefix(s.sub, "knob:")); k != nil {
 		return k.title
@@ -232,6 +231,8 @@ func (u *UI) settingsPage() []settingsSection {
 		return u.advancedSettings()
 	case "stickers":
 		return u.stickerSettings()
+	case "snippets":
+		return u.snippetSettingsRows()
 	case "theme":
 		t := u.backend.Pref(prefTheme)
 		return []settingsSection{{title: "Dark mode", rows: []settingRow{
@@ -338,8 +339,6 @@ func (u *UI) categoryPage(k int) []settingsSection {
 		return u.perfSettingsPage()
 	case settingExtras:
 		return u.extrasSettings()
-	case settingSnippets:
-		return u.snippetSettingsRows()
 	case settingAFKList:
 		return u.afkListSettingsRows()
 	case settingHelp:
@@ -922,7 +921,7 @@ func (u *UI) helpSettings() []settingsSection {
 func (u *UI) layoutSettingsDetail(gtx C) D {
 	p := u.pal
 	s := &u.settings
-	if s.detail == settingSnippets+1 && s.snippets != nil && !s.snippets.editing {
+	if s.sub == "snippets" && s.snippets != nil && !s.snippets.editing {
 		for {
 			if _, ok := s.snippets.search.Update(gtx); !ok {
 				break

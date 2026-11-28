@@ -133,6 +133,8 @@ func (u *UI) extrasSettings() []settingsSection {
 		{title: "Slash commands", rows: []settingRow{
 			u.extraToggle(prefSlash, "Slash commands", "Type / at the start of a message to run a command, like in Discord. Start it with // to send it as text",
 				&u.slash.on, func() { u.conv.richFor = "" }), // the composer starts or stops showing commands
+			{key: "snippets", title: "Snippets", sub: "Messages and payloads /snippet sends",
+				trailing: icChevronRight, run: func() { u.openSettingsSub("snippets") }},
 		}, note: "Commands run on this computer, from your account. Group commands work in groups you administer."},
 		{title: "Mentions", rows: []settingRow{
 			u.extraToggle(prefExtendedMentions, "Extended mentions",

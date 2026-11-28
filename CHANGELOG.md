@@ -9,6 +9,24 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.34] - 2026-11-28
+
+### ✨ New
+
+- **Update checks that keep working** - when GitHub's API rate limit is used
+  up, Settings > Help still finds the latest release, reading it from
+  github.com itself instead of the API.
+
+- **A scrollbar that stays put** - the open chat's bar now stands for the
+  messages loaded so far: dragging it no longer runs away, no page loads
+  while the thumb is held, and the thumb glides to its new place on release.
+
+- **"Deleted by admin" in the chat list** - when a group admin deleted a
+  message for everyone, the chat list now says who did it.
+
+- **Snippets under Extra features** - saved messages and payloads moved
+  from their own Settings row to Settings > Extra features > Snippets.
+
 ## [v1.9.33] - 2026-11-28
 
 ### ✨ New
