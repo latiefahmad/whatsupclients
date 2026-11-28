@@ -739,7 +739,7 @@ func (u *UI) previewParts(c *model.Chat, last *model.Message) []layout.FlexChild
 	switch {
 	case len(c.Typing) > 0:
 		children = append(children, layout.Flexed(1, u.label(size, typingText(c), p.Green, labelOpts{maxLines: 1}).Layout))
-	case u.drafts[c.ID] != nil:
+	case u.drafts[c.ID].listed():
 		children = append(children, layout.Rigid(u.label(size, "Draft: ", p.Green).Layout))
 		ic, txt := draftPreview(u.drafts[c.ID])
 		if ic != nil {
