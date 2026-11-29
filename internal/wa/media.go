@@ -136,6 +136,13 @@ func (b *Backend) Avatar(id string) []byte {
 	return data
 }
 
+// AvatarKnown implements model.Backend: the cache file is there, a
+// picture or empty for none, even if it's old.
+func (b *Backend) AvatarKnown(id string) bool {
+	_, err := os.Stat(b.avatarPath(id))
+	return err == nil
+}
+
 // avatarAllowed reports whether id's picture may download now. With
 // profile pictures restricted to the open chat (model.PrefAvatars), only
 // it, its members and you may; otherwise everything the window shows may.

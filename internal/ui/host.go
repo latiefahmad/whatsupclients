@@ -22,6 +22,7 @@ import (
 	"github.com/latiefahmad/whatsupclients/internal/memtrim"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/notify"
+	"github.com/latiefahmad/whatsupclients/internal/remote"
 	"github.com/latiefahmad/whatsupclients/internal/sound"
 	"github.com/latiefahmad/whatsupclients/internal/ui/icon"
 )
@@ -63,6 +64,9 @@ type Options struct {
 	// Version is the release this build is ("v1.2.3"), or "" for a
 	// development build, which doesn't update itself.
 	Version string
+	// Headless, when set, runs the app without a window, tray icon or
+	// notifications, as a server for the watch app (headless.go).
+	Headless *Headless
 }
 
 // Run runs the app until it quits. It opens a window and, while a tray
@@ -90,46 +94,61 @@ func Run(b model.Backend, o Options) error {
 		reqs:   make(chan request, 16),
 		drafts: make(map[string]*chatDraft),
 	}
+	h.remoteCalls = make(chan func(), 8)
 	h.notes = newNotifier(b, h)
 	sound.Init(o.NotifyDir)
 	h.upd.h = h
 	if exe, err := os.Executable(); err == nil {
 		h.upd.exe = exe
 	}
-	var cmd []string
-	if exe, err := os.Executable(); err == nil && o.Relaunch != nil {
-		cmd = append([]string{exe}, o.Relaunch...)
-	}
-	if err := notify.Init(notify.Options{
-		AppID:    appID,
-		Name:     appName,
-		Icon:     encodePNG(appIcon(256)),
-		Dir:      o.NotifyDir,
-		Command:  cmd,
-		Activate: func(a notify.Activation) { h.request(request{kind: reqActivate, act: a}) },
-	}); err == nil {
-		h.notifyOK = true
-		h.notes.enabled = true
-		defer notify.Close()
-	}
-	if err := desktop.TrayStart(desktop.Tray{
-		Name: appName,
-		Icon: icon.Tray,
-		Open: func() { h.request(request{kind: reqShow}) },
-		Quit: func() { h.request(request{kind: reqQuit}) },
-	}); err == nil {
-		h.tray = true
-		defer desktop.TrayStop()
+	var quit <-chan os.Signal // the headless mode's Ctrl+C
+	if o.Headless != nil {
+		// No window, tray icon or notifications: the watch's server.
+		quit = h.startHeadless()
+	} else {
+		var cmd []string
+		if exe, err := os.Executable(); err == nil && o.Relaunch != nil {
+			cmd = append([]string{exe}, o.Relaunch...)
+		}
+		if err := notify.Init(notify.Options{
+			AppID:    appID,
+			Name:     appName,
+			Icon:     encodePNG(appIcon(256)),
+			Dir:      o.NotifyDir,
+			Command:  cmd,
+			Activate: func(a notify.Activation) { h.request(request{kind: reqActivate, act: a}) },
+		}); err == nil {
+			h.notifyOK = true
+			h.notes.enabled = true
+			defer notify.Close()
+		}
+		if err := desktop.TrayStart(desktop.Tray{
+			Name: appName,
+			Icon: icon.Tray,
+			Open: func() { h.request(request{kind: reqShow}) },
+			Quit: func() { h.request(request{kind: reqQuit}) },
+		}); err == nil {
+			h.tray = true
+			defer desktop.TrayStop()
+		}
 	}
 	defer func() { h.b.Close() }()
 	h.notes.setChats(b.Chats())
-	if !o.Hidden || !h.tray {
+	if (!o.Hidden || !h.tray) && o.Headless == nil {
 		h.openWindow()
 	}
 	b.Start(h.poke)
 	h.startAuto()
+	h.applyRemote()
+	defer h.stopRemote()
+	if h.headless != nil {
+		h.headless.started()
+	}
 	for {
 		select {
+		case <-quit:
+			h.headless.say("Quitting.")
+			return nil
 		case e := <-h.events:
 			closed, err := h.windowEvent(e)
 			h.ack <- struct{}{}
@@ -148,6 +167,8 @@ func Run(b model.Backend, o Options) error {
 			if h.handle(r) {
 				return nil
 			}
+		case f := <-h.remoteCalls:
+			f()
 		case <-h.notes.due:
 			h.notes.flush()
 		}
@@ -205,12 +226,21 @@ type host struct {
 	notice string
 	upd    updater
 	lock   *appLock // App lock, for every window's UI
+
+	// remote serves the watch app while Smartwatch access is on (remote.go),
+	// started with remoteCfg; its requests run here, from remoteCalls.
+	remote      *remote.Server
+	remoteCfg   remoteConfig
+	remoteCalls chan func()
+	// headless is set in the headless mode (headless.go).
+	headless *headlessHost
 }
 
 type request struct {
 	kind reqKind
 	act  notify.Activation
 	dir  string // the account of reqSwitch
+	link string // reqConsole's line
 }
 
 type reqKind int
@@ -224,6 +254,7 @@ const (
 	reqRedraw                    // an update moved on: show it
 	reqAutoUpdate                // time for an automatic update check
 	reqRestart                   // an update is in place: start it and quit
+	reqConsole                   // a line typed in the headless mode's terminal (link)
 )
 
 // request queues r for the UI goroutine. It's called from other
@@ -263,7 +294,9 @@ func (h *host) poll(invalidate bool) {
 			if e.MeID == "" {
 				h.conn.MeID = meID
 			}
-			if h.win == nil && (e.State == model.StateQR || e.State == model.StateError) {
+			if h.headless != nil {
+				h.headless.conn(e)
+			} else if h.win == nil && (e.State == model.StateQR || e.State == model.StateError) {
 				// Linking again, or a problem: only the window can show it.
 				h.show()
 			}
@@ -279,6 +312,9 @@ func (h *host) poll(invalidate bool) {
 			h.catchUp = e
 		}
 		h.notes.event(ev)
+		if h.remote != nil {
+			h.remote.Event(ev)
+		}
 	}
 	switch {
 	case len(evs) == 0:
@@ -350,6 +386,8 @@ func (h *host) handle(r request) bool {
 		h.autoUpdate()
 	case reqRestart:
 		return h.restart()
+	case reqConsole:
+		h.headless.line(r.link)
 	}
 	return false
 }

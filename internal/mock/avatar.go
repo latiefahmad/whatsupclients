@@ -45,6 +45,9 @@ func (b *Backend) Avatar(id string) []byte {
 // ProfilePhoto returns the demo picture: there is no bigger one.
 func (b *Backend) ProfilePhoto(id string) []byte { return b.Avatar(id) }
 
+// AvatarKnown implements model.Backend: the demo knows every picture.
+func (b *Backend) AvatarKnown(id string) bool { return id != "" }
+
 // setAvatar replaces id's picture (nil: none).
 func (b *Backend) setAvatar(id string, pic []byte) {
 	b.mu.Lock()
