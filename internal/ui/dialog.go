@@ -24,19 +24,20 @@ const (
 	dialogConfirm
 	dialogForward
 	dialogPoll
-	dialogInvite   // a group's invite link (invite.go)
-	dialogTheme    // every chat's theme (chattheme.go); title is lookAll
-	dialogEdits    // an edited message's earlier texts (edit.go)
-	dialogPayload  // a message's payload (/catch, snippets.go)
-	dialogAppLock  // App lock's password and auto-lock (applock.go)
-	dialogPack     // a sticker pack (stickerpack.go)
-	dialogMyPacks  // Your stickers: the packs added to the picker (stickermanage.go)
-	dialogList     // a bot's list of choices (listpick.go)
-	dialogEvent    // the attach menu's Create event (eventnew.go)
-	dialogChannel  // Create channel (channelinfo.go)
-	dialogSchedule // Schedule message (scheduled.go)
-	dialogLockCode // Chat lock's secret code (chatlock.go)
-	dialogSync     // the history sync's progress (syncprogress.go)
+	dialogInvite    // a group's invite link (invite.go)
+	dialogTheme     // every chat's theme (chattheme.go); title is lookAll
+	dialogEdits     // an edited message's earlier texts (edit.go)
+	dialogPayload   // a message's payload (/catch, snippets.go)
+	dialogAppLock   // App lock's password and auto-lock (applock.go)
+	dialogPack      // a sticker pack (stickerpack.go)
+	dialogMyPacks   // Your stickers: the packs added to the picker (stickermanage.go)
+	dialogList      // a bot's list of choices (listpick.go)
+	dialogEvent     // the attach menu's Create event (eventnew.go)
+	dialogChannel   // Create channel (channelinfo.go)
+	dialogSchedule  // Schedule message (scheduled.go)
+	dialogLockCode  // Chat lock's secret code (chatlock.go)
+	dialogSync      // the history sync's progress (syncprogress.go)
+	dialogShortcuts // Keyboard shortcuts (settingsdetail.go)
 )
 
 type dialogButton struct {
@@ -67,19 +68,16 @@ type dialogState struct {
 	// Forward picker, which also picks contacts to share, or the chats to
 	// share one contact with.
 	contacts bool
-	share    string   // the contact to share
-	addTo    string   // the group to add the picked people to
-	members  []string // addTo's members, left out of the list
-	fwd      []*model.Message
+	share    string // the contact to share
 	// shareText makes it the picker of a share link with no number
 	// (applink.go): the chat picked opens with the text in its composer.
 	shareText string
-	// newList makes the picker New list's (lists.go): a name for the
-	// list above the chats that go in it.
-	newList bool
-	// mentionFor makes the picker a custom mention's editor
-	// (custommention.go): the group whose mention is edited, and
-	// mentionEdit the ID of the one being edited ("" for a new one).
+	addTo     string   // the group to add the picked people to
+	members   []string // addTo's members, left out of the list
+	fwd       []*model.Message
+	// mentionFor makes it the editor of a custom mention of that group
+	// (custommention.go): a name, then the members it mentions, in listName
+	// and picked. mentionEdit is the one being changed, "" for a new one.
 	mentionFor, mentionEdit string
 	listName                widget.Editor
 	picked                  []string // chat IDs, in the order they were picked
@@ -105,6 +103,8 @@ type dialogState struct {
 	// Edit history: the message and its earlier texts.
 	editOf   *model.Message
 	versions []model.Version
+
+	shortcuts []settingsSection // dialogShortcuts'
 }
 
 // isOpen reports whether a dialog is open and not fading out.
@@ -233,6 +233,8 @@ func (u *UI) layoutDialog(gtx C) {
 		panel = record(gtx, u.lockCodePanel)
 	case dialogSync:
 		panel = record(gtx, u.syncPanel)
+	case dialogShortcuts:
+		panel = record(gtx, u.shortcutsPanel)
 	}
 	x, y := (sz.X-panel.size.X)/2, (sz.Y-panel.size.Y)/2
 	r := gtx.Dp(16)
@@ -402,9 +404,7 @@ func (u *UI) forwardPanel(gtx C) D {
 		u.confirmDeleteCustomMention(d.mentionFor, d.mentionEdit)
 	}
 	sent := u.btn("fwd:send").Clicked(gtx) && d.isOpen()
-	if sent && d.newList {
-		u.createList(d)
-	} else if sent && d.mentionFor != "" {
+	if sent && d.mentionFor != "" {
 		u.saveCustomMention(d)
 	} else if sent && len(d.picked) > 0 {
 		if d.addTo != "" {
@@ -431,9 +431,6 @@ func (u *UI) forwardPanel(gtx C) D {
 		u.closeDialog()
 	}
 	ready := len(d.picked) > 0
-	if d.newList {
-		ready = trimSpace(d.listName.Text()) != ""
-	}
 	if d.mentionFor != "" {
 		ready = trimSpace(d.listName.Text()) != "" && len(d.picked) > 0
 	}
@@ -463,13 +460,10 @@ func (u *UI) forwardPanel(gtx C) D {
 	}
 	title := "Forward message to"
 	switch {
+	case d.mentionEdit != "":
+		title = "Edit custom mention"
 	case d.mentionFor != "":
-		title = "@" + trimSpace(d.listName.Text())
-		if d.mentionEdit == "" {
-			title = "New custom mention"
-		}
-	case d.newList:
-		title = "New list"
+		title = "New custom mention"
 	case d.addTo != "":
 		title = "Add member"
 	case d.share != "":
@@ -496,16 +490,12 @@ func (u *UI) forwardPanel(gtx C) D {
 			})
 		}),
 		layout.Rigid(func(gtx C) D {
-			if !d.newList && d.mentionFor == "" {
+			if d.mentionFor == "" {
 				return D{}
-			}
-			hint := "List name"
-			if d.mentionFor != "" {
-				hint = "Name, like Tim frontend"
 			}
 			return layout.Inset{Left: 4, Right: 4, Bottom: 14}.Layout(gtx, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx C) D { return u.pollField(gtx, &d.listName, hint) }),
+					layout.Flexed(1, func(gtx C) D { return u.pollField(gtx, &d.listName, "Name, like Tim frontend") }),
 					layout.Rigid(func(gtx C) D {
 						if d.mentionEdit == "" {
 							return D{}
@@ -528,14 +518,10 @@ func (u *UI) forwardPanel(gtx C) D {
 			return D{}
 		}),
 		layout.Rigid(func(gtx C) D {
-			if !d.newList && d.mentionFor == "" {
+			if d.mentionFor == "" {
 				return D{}
 			}
-			label := "Included"
-			if d.mentionFor != "" {
-				label = "People it mentions"
-			}
-			return u.sectionLabel(gtx, label, layout.Inset{Left: 24, Right: 24, Bottom: 8}, labelOpts{})
+			return u.sectionLabel(gtx, "People it mentions", layout.Inset{Left: 24, Right: 24, Bottom: 8}, labelOpts{})
 		}),
 		layout.Rigid(func(gtx C) D {
 			hint := "Search name or number"
@@ -665,9 +651,6 @@ func (u *UI) forwardRows(d *dialogState) []fwdRow {
 		if !keep(c.ID, c.IsGroup) || (d.contacts && c.Self) || c.Locked {
 			continue
 		}
-		if d.newList && !listPickable(c) {
-			continue
-		}
 		if q == "" || strings.Contains(strings.ToLower(c.Name), q) {
 			if len(rows) == n {
 				rows = append(rows, fwdRow{header: "Recent chats"})
@@ -729,12 +712,6 @@ func (u *UI) forwardBar(gtx C, d *dialogState) D {
 		}
 	}
 	send := icSend
-	if d.newList {
-		send = icTick
-		if len(names) == 0 {
-			names = append(names, "No chats yet")
-		}
-	}
 	if d.mentionFor != "" {
 		send = icTick
 		if len(names) == 0 {

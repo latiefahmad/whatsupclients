@@ -421,7 +421,7 @@ func TestEmojiOutsideMessages(t *testing.T) {
 func TestEmojiStyleSettings(t *testing.T) {
 	useEmojiStore(t, emoji2D, map[string][]byte{"3d/1f600.png": solidPNG(136, 128, color.NRGBA{A: 255})})
 	u := New(mock.New())
-	u.openSettings(settingAppearance)
+	u.openSettings(settingChats)
 	var open *settingRow
 	for _, sec := range u.settingsRows() {
 		for i, r := range sec.rows {

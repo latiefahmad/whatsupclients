@@ -65,15 +65,29 @@ func TestListChips(t *testing.T) {
 		t.Errorf("Family shows %v", got)
 	}
 
+	// The "+" chip makes a new list, whose page takes a name and chats.
 	click("chip:6") // +
-	if u.dialog.kind != dialogForward || !u.dialog.newList {
-		t.Fatal("the + chip didn't open New list")
+	if u.newChat.step != ncList {
+		t.Fatal("the + chip didn't open Create new list")
 	}
-	u.dialog.listName.SetText("Pelatnas")
-	click("fwd:pelatnas")
-	frame()
-	click("fwd:send")
-	for range 30 {
+	click("nc:createlist")
+	if u.newChat.step != ncList {
+		t.Fatal("a list without a name was created")
+	}
+	u.newChat.listName.SetText("Pelatnas")
+	click("nc:listadd")
+	if u.newChat.step != ncListChats {
+		t.Fatal("Add people or groups didn't open the chats")
+	}
+	click("nc:l:pelatnas")
+	click("nc:l:fams")
+	click("nc:listdone")
+	if u.newChat.step != ncList || !slices.Equal(u.newChat.listPicked, []string{"pelatnas", "fams"}) {
+		t.Fatalf("back at step %v with %v", u.newChat.step, u.newChat.listPicked)
+	}
+	click("nc:lx:fams")
+	click("nc:createlist")
+	for range 60 {
 		frame()
 	}
 	ls := b.Lists()
@@ -167,7 +181,7 @@ func TestChatRowMenu(t *testing.T) {
 	for _, it := range u.chatMenuItems(u.chatByID("citra")) {
 		labels = append(labels, it.label)
 	}
-	want := []string{"Archive chat", "Unmute notifications", "Unpin chat", "Mark as unread", "Add to favourites",
+	want := []string{"Archive chat", "Unmute notifications", "Unpin chat", "Mark as unread", "Add to Favourites",
 		"Add to list", "Lock chat", "", "Block", "Clear chat", "Delete chat"}
 	// The demo's Citra may be muted or not, favourite or not, unread or not:
 	// compare the order of what's there.
@@ -180,8 +194,8 @@ func TestChatRowMenu(t *testing.T) {
 			l = "Unpin chat"
 		case "Mark as read":
 			l = "Mark as unread"
-		case "Remove from favourites":
-			l = "Add to favourites"
+		case "Remove from Favourites":
+			l = "Add to Favourites"
 		}
 		got = append(got, l)
 	}

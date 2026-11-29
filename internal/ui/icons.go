@@ -11,7 +11,6 @@ var (
 	icGroups        = icon.Groups
 	icGroupsFill    = icon.GroupsFill
 	icArchive       = icon.Archive
-	icArchiveOn     = icon.ArchiveFill
 	icMedia         = icon.PhotoLibrary
 	icNewChat       = icon.AddCommentFill
 	icMenu          = icon.MoreVert
@@ -49,6 +48,8 @@ var (
 	icPhotosFill     = icon.PhotoLibraryFill
 	icHeadphonesFill = icon.HeadphonesFill
 	icCameraFill     = icon.PhotoCameraFill
+	icCamera         = icon.PhotoCamera
+	icExplore        = icon.GridView
 	icEventFill      = icon.EventFill
 	icStickerFill    = icon.StickyNote2Fill
 	icLogout         = icon.Logout
@@ -117,7 +118,6 @@ var (
 	icCheckBoxEmpty = icon.CheckBoxOutlineBlank
 	icStarFill      = icon.StarFill
 	icPinFill       = icon.KeepFill
-	icAddReaction   = icon.AddReaction
 	icReact         = icon.Mood // a hovered message's React button
 	icDownload      = icon.Download
 	icZoomIn        = icon.ZoomIn
@@ -163,4 +163,10 @@ var (
 	icEmojiObjects = icon.Lightbulb
 	icEmojiSymbols = icon.EmojiSymbols
 	icEmojiFlags   = icon.Flag
+
+	// The info panel's pages.
+	icShare       = icon.Share
+	icRobot       = icon.SmartToy
+	icDevices     = icon.Devices
+	icGroupAdmins = icon.ManageAccounts
 )

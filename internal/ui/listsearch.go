@@ -40,10 +40,10 @@ type findRow struct {
 	msg     *model.Message
 }
 
-// listQuery is the chat list's search query, trimmed. The Locked chats
-// page has no search.
+// listQuery is the chat list's search query, trimmed. The Archived and
+// Locked chats pages have no search.
 func (u *UI) listQuery() string {
-	if u.sidebar.showLocked {
+	if u.sidebar.showArchived || u.sidebar.showLocked {
 		return ""
 	}
 	return trimSpace(u.sidebar.search.Text())
@@ -148,7 +148,7 @@ func (u *UI) layoutFindList(gtx C, q string) D {
 	p := u.pal
 	rows := u.findRows(q)
 	if len(rows) == 0 {
-		if u.sidebar.find.got != q && u.sidebar.filter == filterAll && !u.sidebar.showArchived {
+		if u.sidebar.find.got != q && u.sidebar.filter == filterAll {
 			return D{Size: gtx.Constraints.Max} // still looking through messages
 		}
 		return layout.Inset{Left: 40, Right: 40, Top: 48}.Layout(gtx, func(gtx C) D {
