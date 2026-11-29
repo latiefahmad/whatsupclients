@@ -9,6 +9,42 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.42] - 2026-11-29
+
+### ✨ New
+
+- **Locked chats** — lock a chat from its menu and it leaves the chat list, its
+  search, the Media panel and the text of notifications, and waits in Locked
+  chats. That page opens with the secret code you set on your phone, and locks
+  again when you leave it; when your phone hides its row, typing the code in the
+  chat list's search opens it.
+
+- **Quotes as other clients show them** — a reply's quote now shows the picture,
+  sticker, voice note or document it holds, its sender and its time, and names
+  the people its text mentions. A view once message is quoted as what it is,
+  never as its text.
+
+- **Who a mention notified** — clicking a group mention in a message opens a
+  panel in the group's info that lists the people it told.
+
+- **Group messages for new members** — when someone adds people to a group that
+  shares its recent messages, those messages arrive here as the group's history.
+
+- **Statuses with a song** — the song a status plays is named under its time in
+  the viewer.
+
+- **Location requests** — a request for your location shows as a message, and is
+  marked cancelled when its sender takes it back.
+
+- **Back through your replies** — the chevrons beside a quote go back through the
+  replies you opened, oldest first, so you can retrace your way.
+
+- **Video previews** — videos you send carry a picture of their first frame and
+  their size, so phones that haven't downloaded one show it properly.
+
+- **Mention yourself** — with Extended mentions on, the mention picker in a
+  private chat offers you too, and in your own chat offers you alone.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New

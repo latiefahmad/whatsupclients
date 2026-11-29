@@ -40,8 +40,14 @@ type findRow struct {
 	msg     *model.Message
 }
 
-// listQuery is the chat list's search query, trimmed.
-func (u *UI) listQuery() string { return trimSpace(u.sidebar.search.Text()) }
+// listQuery is the chat list's search query, trimmed. The Locked chats
+// page has no search.
+func (u *UI) listQuery() string {
+	if u.sidebar.showLocked {
+		return ""
+	}
+	return trimSpace(u.sidebar.search.Text())
+}
 
 // clearListSearch closes the search: the chat list shows again.
 func (u *UI) clearListSearch() {

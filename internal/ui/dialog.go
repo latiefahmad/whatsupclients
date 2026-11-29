@@ -35,6 +35,7 @@ const (
 	dialogEvent    // the attach menu's Create event (eventnew.go)
 	dialogChannel  // Create channel (channelinfo.go)
 	dialogSchedule // Schedule message (scheduled.go)
+	dialogLockCode // Chat lock's secret code (chatlock.go)
 )
 
 type dialogButton struct {
@@ -227,6 +228,8 @@ func (u *UI) layoutDialog(gtx C) {
 		panel = record(gtx, u.createChannelPanel)
 	case dialogSchedule:
 		panel = record(gtx, u.schedulePanel)
+	case dialogLockCode:
+		panel = record(gtx, u.lockCodePanel)
 	}
 	x, y := (sz.X-panel.size.X)/2, (sz.Y-panel.size.Y)/2
 	r := gtx.Dp(16)
@@ -656,7 +659,7 @@ func (u *UI) forwardRows(d *dialogState) []fwdRow {
 	rows := d.rows[:0] // reused every frame
 	n := len(rows)
 	for _, c := range u.chats {
-		if !keep(c.ID, c.IsGroup) || (d.contacts && c.Self) {
+		if !keep(c.ID, c.IsGroup) || (d.contacts && c.Self) || c.Locked {
 			continue
 		}
 		if d.newList && !listPickable(c) {

@@ -40,7 +40,7 @@ func (u *UI) chipCount(it chipItem) int {
 	case filterUnread:
 		n := 0
 		for _, c := range u.chats {
-			if c.Unread > 0 {
+			if c.Unread > 0 && !c.Locked {
 				n++
 			}
 		}
@@ -48,7 +48,7 @@ func (u *UI) chipCount(it chipItem) int {
 	case filterFavorites, filterGroups, filterList:
 		n := 0
 		for _, c := range u.chats {
-			if c.Archived == u.sidebar.showArchived {
+			if c.Archived == u.sidebar.showArchived && !c.Locked {
 				switch it.filter {
 				case filterFavorites:
 					if c.Favorite {
@@ -166,4 +166,4 @@ func (u *UI) createList(d *dialogState) {
 }
 
 // listPickable reports whether a chat can go in a list: channels can't.
-func listPickable(c *model.Chat) bool { return !isChannelID(c.ID) }
+func listPickable(c *model.Chat) bool { return !isChannelID(c.ID) && !c.Locked }

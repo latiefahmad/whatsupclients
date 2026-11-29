@@ -542,8 +542,12 @@ type Chat struct {
 	// MuteUntil is when a timed mute ends; zero while muted means always.
 	MuteUntil time.Time
 	Archived  bool
-	Favorite  bool
-	Self      bool // the "message yourself" chat
+	// Locked is a chat locked on the phone (Chat lock): it shows only in
+	// Locked chats, which open with the secret code, and is left out of
+	// the list, its search and the notifications' text.
+	Locked   bool
+	Favorite bool
+	Self     bool // the "message yourself" chat
 	// General is a community's General chat, which shows a speech bubble
 	// while it has no picture.
 	General bool
@@ -1305,6 +1309,20 @@ type InfoEvent struct{ ChatID string }
 // StatusEvent reports that the status list changed.
 type StatusEvent struct{}
 
+// ChatLockEvent reports that the Chat lock's settings changed.
+type ChatLockEvent struct{}
+
+// ChatLock is the phone's Chat lock settings. Linked devices open Locked
+// chats only with the secret code.
+type ChatLock struct {
+	// Code says a secret code is set; without one Locked chats don't
+	// open here.
+	Code bool
+	// Hide hides the Locked chats row: typing the secret code in the
+	// chat list's search opens them.
+	Hide bool
+}
+
 // ChannelsEvent reports that the followed or suggested channels changed.
 type ChannelsEvent struct{}
 
@@ -1600,6 +1618,7 @@ func (TransferEvent) isEvent()       {}
 func (InfoEvent) isEvent()           {}
 func (LabelEvent) isEvent()          {}
 func (StatusEvent) isEvent()         {}
+func (ChatLockEvent) isEvent()       {}
 func (ChannelsEvent) isEvent()       {}
 func (ChannelCreatedEvent) isEvent() {}
 func (OlderEvent) isEvent()          {}
@@ -1878,6 +1897,13 @@ type Backend interface {
 
 	// Chat list actions. Each is followed by a ChatEvent (or ChatsEvent).
 	SetArchived(chatID string, archived bool)
+	// SetLocked moves a chat into Locked chats, or out of it.
+	SetLocked(chatID string, locked bool)
+	// ChatLock is the Chat lock's settings, synced from the phone.
+	ChatLock() ChatLock
+	// CheckLockCode reports whether code is the secret code that opens
+	// Locked chats. It's slow (a key derivation): call it once per try.
+	CheckLockCode(code string) bool
 	// SetMuted mutes a chat for d, or for good when d is 0, or unmutes it.
 	SetMuted(chatID string, muted bool, d time.Duration)
 	SetPinned(chatID string, pinned bool)

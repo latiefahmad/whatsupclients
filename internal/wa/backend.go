@@ -968,6 +968,7 @@ func (b *Backend) handle(evt any) {
 			b.onStatusPrivacy(e.GetStatusPrivacy())
 		}
 		b.onStickerAppState(e)
+		b.onChatLockAppState(e)
 	case *events.UserStatusMute:
 		b.onStatusMute(e)
 
@@ -1123,14 +1124,15 @@ func clearedUpTo(r *waSyncAction.SyncActionMessageRange, at time.Time) (int64, b
 // picks up lists and favourites, which older versions ignored; v3 favourite
 // stickers; v4 again, for the ones v3 dropped; v5 the pins, mutes and
 // archives of chats whose history came after them, which were dropped; v6
-// status privacy and hidden statuses (regular_high alone, after v5).
-const appStateResyncKey = "appstate_resynced_v6"
+// status privacy and hidden statuses (regular_high alone, after v5); v7
+// locked chats and the chat lock's secret code (regular_low alone).
+const appStateResyncKey = "appstate_resynced_v7"
 
 // prevResyncKey is the resync before appStateResyncKey. Once it was done,
 // only the collections in resyncAgain are fetched again.
-const prevResyncKey = "appstate_resynced_v5"
+const prevResyncKey = "appstate_resynced_v6"
 
-var resyncAgain = []appstate.WAPatchName{appstate.WAPatchRegularHigh}
+var resyncAgain = []appstate.WAPatchName{appstate.WAPatchRegularLow}
 
 // resyncVerdict says what a pass should do about one collection, from its
 // per-collection mark and whether it holds any local state.
@@ -1714,6 +1716,7 @@ func (b *Backend) onHistory(e *events.HistorySync) {
 			pinned:     int64(conv.GetPinned()),
 			mutedUntil: mute,
 			archived:   conv.GetArchived(),
+			locked:     conv.GetLocked(),
 			unread:     unread,
 			mentioned:  conv.GetUnreadMentionCount() > 0,
 			lastTS:     int64(max(conv.GetConversationTimestamp(), conv.GetLastMsgTimestamp())),

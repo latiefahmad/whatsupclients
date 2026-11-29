@@ -14,6 +14,8 @@ import (
 
 // Backend serves demo data. It never touches the network.
 type Backend struct {
+	// HideLocked is the Chat lock setting that hides the Locked chats row.
+	HideLocked bool
 	snippets   map[int64]model.Snippet
 	snippetSeq int64
 	snippetSrc map[int64]*model.Message // see snippets.go

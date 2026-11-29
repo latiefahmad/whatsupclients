@@ -289,6 +289,17 @@ Gotchas already found in the pinned version (v0.10.x):
   as a system message to those it's for, and the `messageHistoryNotice` the others get to
   them. `onHistory`'s parsing and storing are `historyMessages`/`storeHistory` so the bundle
   uses them without touching the chat's settings.
+- Chat lock: a chat locked on the phone is a `lockChatAction` (regular_low, `["lock", jid]`;
+  history sync's `Conversation.locked`), kept in `wz_chats.locked`; the settings are one
+  `chatLockSettings` action (`["setting_chatLock"]`): whether the Locked chats row is
+  hidden, and the secret code as a PBKDF2-HMAC-SHA512 hash with its salt and iterations,
+  kept in `wz_meta` (`internal/wa/chatlock.go`, `WAWebChatLockCrypto`). Locked chats leave
+  the chat list, its search, the Media panel, the chips' and rail's counts, the forward
+  picker and the lists, and notify as "New message" alone; they show in Locked chats
+  (`internal/ui/chatlock.go`), which opens with the secret code (checked on a goroutine:
+  the key derivation is slow) and locks again when left. When the phone hides the row,
+  typing the code in the chat list's search opens them. Without a secret code they don't
+  open here, as on WhatsApp Web.
 - Poll votes and event answers are encrypted with the poll's or event's message
   secret, which hypermeow stores as messages arrive. It decrypts votes
   (`DecryptPollVote`) but not event answers; `decryptEventResponse` (`internal/wa/polls.go`)
@@ -562,7 +573,9 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    files uploading and downloading (the pill in a picture's corner, with its
                    size, then the percentage and the time left beside a ring around an X; the
                    ring alone on documents, audio and in the viewers) in transfer.go;
-                   view once messages (opened once, screenshots blocked) in viewonce.go; posting your own status
+                   view once messages (opened once, screenshots blocked) in viewonce.go;
+                   Locked chats (Chat lock: the page, its row, the secret code's dialog) in chatlock.go;
+                   posting your own status
                    (its menus, the text composer, photos through the send view) in statuspost.go;
                    Status privacy (the audiences, one chosen; an audience's people; an audience of
                    your own's name and emoji, sliding in over the Status list like New chat) and
@@ -674,7 +687,11 @@ internal/wa/       hypermeow backend: pairing, events, SQLite message store, nam
                    snippets (wz_snippets, their media copied to snippet-media/) in snippets.go
                    and snippetmedia.go; sticker packs (wz_sticker_packs, their stickers in
                    wz_pack_stickers) in packs.go; media retry requests (the phone uploading
-                   expired stickers again) in reupload.go
+                   expired stickers again) in reupload.go;
+                   a group's messages shared with people added to it (group history
+                   bundles) in grouphistory.go;
+                   Chat lock (locked chats and the secret code) in chatlock.go; location
+                   requests in locrequest.go; statuses' songs in statusmusic.go
 internal/mock/     demo Backend with fake chats (used by -demo and cmd/screenshot)
 internal/photo/    scales and compresses photos to send (Standard, HD, Raw) and Shrink
 internal/webpanim/ animated WebP (animated stickers), decoded one frame at a time

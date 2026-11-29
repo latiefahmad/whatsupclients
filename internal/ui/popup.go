@@ -194,7 +194,9 @@ func (u *UI) chatMenuItems(c *model.Chat) []menuItem {
 	id := c.ID
 	var items []menuItem
 	add := func(it menuItem) { items = append(items, it) }
-	if c.Archived {
+	if c.Locked {
+		add(menuItem{key: "lock", ic: icLockOpen, label: "Unlock chat", run: func() { u.lockChat(c, false) }})
+	} else if c.Archived {
 		add(menuItem{key: "archive", ic: icArchive, label: "Unarchive chat", run: func() { b.SetArchived(id, false) }})
 	} else {
 		add(menuItem{key: "archive", ic: icArchive, label: "Archive chat", run: func() { b.SetArchived(id, true) }})
@@ -204,7 +206,7 @@ func (u *UI) chatMenuItems(c *model.Chat) []menuItem {
 	} else {
 		add(menuItem{key: "mute", ic: icMuted, label: "Mute notifications", run: func() { u.openMuteMenu(c) }})
 	}
-	if !c.Archived {
+	if !c.Archived && !c.Locked {
 		if c.Pinned {
 			add(menuItem{key: "pin", ic: icPin, label: "Unpin chat", run: func() { b.SetPinned(id, false) }})
 		} else {
@@ -229,7 +231,12 @@ func (u *UI) chatMenuItems(c *model.Chat) []menuItem {
 	} else {
 		add(menuItem{key: "fav", ic: icHeart, label: "Add to favourites", run: func() { b.SetFavorite(id, true) }})
 	}
-	add(menuItem{key: "lists", ic: icAddToList, label: "Add to list", arrow: true})
+	if !c.Locked {
+		add(menuItem{key: "lists", ic: icAddToList, label: "Add to list", arrow: true})
+	}
+	if !c.Locked && !isChannelID(id) {
+		add(menuItem{key: "lock", ic: icLockOutline, label: "Lock chat", run: func() { u.lockChat(c, true) }})
+	}
 	add(menuItem{divider: true})
 	if !c.IsGroup && !c.Self && !isChannelID(id) {
 		name := c.Name

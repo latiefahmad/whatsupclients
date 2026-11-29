@@ -25,6 +25,7 @@ func (u *UI) layoutRail(gtx C) D {
 	for _, c := range u.chats {
 		switch {
 		case c.Unread == 0:
+		case c.Locked:
 		case !c.Archived:
 			unread++
 		case !c.Muted:

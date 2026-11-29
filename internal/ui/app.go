@@ -165,6 +165,8 @@ type UI struct {
 	// and lockDlg its dialog.
 	lock    *appLock
 	lockDlg lockDialog
+	// chatLock is Chat lock: Locked chats and their secret code (chatlock.go).
+	chatLock chatLockState
 
 	// rest stops animations while the user is idle (resting.go).
 	rest resting
@@ -254,6 +256,7 @@ type UI struct {
 		listSetFor   string
 		find         listSearchState // the search's contacts and messages
 		showArchived bool
+		showLocked   bool // Locked chats (chatlock.go)
 		list         widget.List
 		rows         map[string]*widget.Clickable
 		visible      []*model.Chat
@@ -507,7 +510,7 @@ func (u *UI) SetMe(name, id string) { u.me, u.meID = name, id }
 // "calls", "status", "channels", "communities" or "settings", or opens
 // one of the settingsViews.
 func (u *UI) ShowPage(name string) {
-	pages := map[string]page{"chats": pageChats, "archived": pageChats, "calls": pageCalls, "status": pageStatus,
+	pages := map[string]page{"chats": pageChats, "archived": pageChats, "locked": pageChats, "calls": pageCalls, "status": pageStatus,
 		"channels": pageChannels, "communities": pageCommunities, "settings": pageSettings}
 	v, isSetting := settingsViews[name]
 	if isSetting {
@@ -515,6 +518,7 @@ func (u *UI) ShowPage(name string) {
 	}
 	u.setPage(pages[name])
 	u.sidebar.showArchived = name == "archived"
+	u.sidebar.showLocked, u.chatLock.open = name == "locked", name == "locked"
 	if isSetting {
 		u.openSettings(v.category)
 		if v.sub != "" {
@@ -641,6 +645,10 @@ func (u *UI) open(c *model.Chat) {
 	// you don't run) lets the focus go.
 	u.requestFocus(&u.conv.composer)
 	if u.selected != nil && u.selected.ID == c.ID && u.selPage == u.page {
+		return
+	}
+	if c.Locked && !u.chatLock.open {
+		u.askLockCode(func() { u.open(c) })
 		return
 	}
 	u.stashDraft()
@@ -1015,6 +1023,7 @@ func (u *UI) update(gtx C) {
 	u.updateChips(gtx)
 	if u.rail.archived.Clicked(gtx) {
 		u.sidebar.showArchived = u.page != pageChats || !u.sidebar.showArchived
+		u.leaveLocked()
 		u.setPage(pageChats)
 		u.setListHidden(false)
 		u.sidebar.list.Position = layout.Position{}
@@ -1022,11 +1031,12 @@ func (u *UI) update(gtx C) {
 	u.updateNewChat(gtx)
 	u.updateStatusPrivacy(gtx)
 	// The open page's rail button hides its list, or shows it again.
-	if chats := u.rail.chats.Clicked(gtx); chats && u.page == pageChats && !u.sidebar.showArchived && u.newChat.step == ncNone {
+	if chats := u.rail.chats.Clicked(gtx); chats && u.page == pageChats && !u.sidebar.showArchived && !u.sidebar.showLocked && u.newChat.step == ncNone {
 		u.setListHidden(!u.split.hidden)
 	} else if chats || u.sidebar.back.Clicked(gtx) {
 		u.newChat.step = ncNone
 		u.sidebar.showArchived = false
+		u.leaveLocked()
 		u.setPage(pageChats)
 		u.setListHidden(false)
 		u.sidebar.list.Position = layout.Position{}
@@ -1106,6 +1116,7 @@ func (u *UI) update(gtx C) {
 	u.updateAttach()
 	u.updateWallPick()
 	u.updatePaste(gtx)
+	u.updateChatLock(gtx)
 	u.updateComposerLink(gtx)
 	u.scheduleKeys(gtx)
 	u.ctrlEnterKeys(gtx)
@@ -1373,6 +1384,8 @@ func (u *UI) applyEvents() {
 			u.statuses = u.backend.Statuses()
 			u.statusPrivacyEvent()
 			u.statusViewsChanged()
+		case model.ChatLockEvent:
+			u.chatLock.read = false
 		case model.StickersEvent:
 			u.picker.stickersOK = [3]bool{} // reloaded when next drawn
 			u.picker.packsOK = false

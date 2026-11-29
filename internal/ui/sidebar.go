@@ -22,6 +22,7 @@ import (
 // and the scrollable list of chats.
 func (u *UI) layoutSidebar(gtx C) D {
 	u.sidebar.visible = u.filteredChats()
+	u.stepLockedRow()
 	u.sidebar.order.update(gtx, u.sidebar.visible, u.rowHeight(gtx))
 	menuID := ""
 	if u.ctx.isOpen() && u.ctx.kind == ctxChat {
@@ -29,16 +30,24 @@ func (u *UI) layoutSidebar(gtx C) D {
 	}
 	u.sidebar.menuSel.step(gtx, menuID, durSwitch)
 	u.sidebar.pick.anim.step(gtx, u.sidebar.pick.on, durGrow)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	children := []layout.FlexChild{
 		layout.Rigid(u.layoutSidebarHeader),
-		layout.Rigid(u.layoutSearch),
-		layout.Rigid(u.layoutChips),
+	}
+	if u.sidebar.showLocked && !u.sidebar.pick.on {
+		children = append(children, layout.Rigid(u.layoutLockedNote))
+	} else {
+		children = append(children,
+			layout.Rigid(u.layoutSearch),
+			layout.Rigid(u.layoutChips))
+	}
+	children = append(children,
 		layout.Rigid(u.layoutBanner),
 		layout.Rigid(u.layoutLinkBar),
 		layout.Rigid(u.layoutAwayBar),
 		layout.Rigid(u.layoutGhostBar),
 		layout.Flexed(1, u.layoutChatList),
 	)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 func (u *UI) layoutSidebarHeader(gtx C) D {
@@ -47,13 +56,17 @@ func (u *UI) layoutSidebarHeader(gtx C) D {
 	if u.sidebar.pick.on {
 		return u.layoutPickBar(gtx)
 	}
-	if u.sidebar.showArchived {
+	if u.sidebar.showArchived || u.sidebar.showLocked {
+		title := "Archived"
+		if u.sidebar.showLocked {
+			title = "Locked chats"
+		}
 		return vcenter(gtx, h, func(gtx C) D {
 			return layout.Inset{Left: 10, Right: 16}.Layout(gtx, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return u.iconButton(gtx, &u.sidebar.back, icBack, 40, 24, p.Icon) }),
 					layout.Rigid(layout.Spacer{Width: 10}.Layout),
-					layout.Flexed(1, u.label(19, "Archived", p.Text, labelOpts{weight: font.SemiBold, maxLines: 1}).Layout),
+					layout.Flexed(1, u.label(19, title, p.Text, labelOpts{weight: font.SemiBold, maxLines: 1}).Layout),
 				)
 			})
 		})
@@ -212,11 +225,19 @@ func (u *UI) filteredChats() []*model.Chat {
 	q := strings.ToLower(u.listQuery())
 	out := u.sidebar.visible[:0] // reused every frame
 	for _, c := range u.chats {
-		// The search finds archived chats too, as WhatsApp's does.
-		if c.Archived != u.sidebar.showArchived && (q == "" || u.sidebar.showArchived) {
+		// Locked chats show only on their page, never in the search.
+		if c.Locked != u.sidebar.showLocked {
 			continue
 		}
-		switch u.sidebar.filter {
+		// The search finds archived chats too, as WhatsApp's does.
+		if c.Archived != u.sidebar.showArchived && (q == "" || u.sidebar.showArchived) && !u.sidebar.showLocked {
+			continue
+		}
+		filter := u.sidebar.filter
+		if u.sidebar.showLocked {
+			filter = filterAll // that page has no chips
+		}
+		switch filter {
 		case filterUnread:
 			if c.Unread == 0 && c != u.selected {
 				continue
@@ -250,8 +271,15 @@ func (u *UI) layoutChatList(gtx C) D {
 	}
 	chats := u.sidebar.visible
 	o := &u.sidebar.order
-	return u.scrollList(gtx, &u.sidebar.list, len(chats), func(gtx C, i int) D {
-		c := chats[i]
+	first := 0
+	if u.chatLock.row {
+		first = 1
+	}
+	return u.scrollList(gtx, &u.sidebar.list, first+len(chats), func(gtx C, i int) D {
+		if i < first {
+			return u.layoutLockedRow(gtx)
+		}
+		c := chats[i-first]
 		dy, a, moving := o.at(c.ID)
 		if !moving {
 			d := u.layoutChatRow(gtx, c)
