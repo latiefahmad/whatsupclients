@@ -858,7 +858,7 @@ go run ./cmd/screenshot -compare info.png -crop 0,0,795,1597 -win 2560,1600 -rig
 # gallery, gallerydocs, gallerylinks, galleryselect, chatgallery, starredall (the ⋮ menu's Starred messages); the open chat's convmenu, timer, theme,
 # encryption, addmember, invitelink, left (a group you left: -ochat fams), and its info pages perms, starred, changes;
 # the Chat theme dialog's pages theme, themebubble, themewall, themecolor, and accent (the App theme color Red);
-# custom mentions: mentions (a group's page), custommention, newmention (its name's error), custompick (the picker offering them);
+# custom mentions: mentions (a group's page), custommention, newmention (its name's error), custompick (the picker offering them), mentionpeople (a message's custom mention clicked: its people);
 # privatemention (the picker in a private chat: -ochat ririiiin);
 # the list column listwide, listnarrow, listhidden; the send view: tray, sendedit, sendcrop, sendfilter, senddoc, sendslash (the command picker over the caption), with
 # WHATSUP_DEMO_PHOTO=<a photo> to edit) into <out>/overlay-<name>.png:

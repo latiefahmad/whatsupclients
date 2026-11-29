@@ -12,14 +12,16 @@ import (
 )
 
 // Pages that open inside the info panel, with a back arrow: a chat's
-// starred messages, a group's permissions, its member changes and its custom
-// mentions (custommention.go).
+// starred messages, a group's permissions, its member changes, its custom
+// mentions (custommention.go) and the people of a group mention in a
+// message.
 
 const (
-	infoStarred  = "starred"
-	infoPerms    = "perms"
-	infoChanges  = "changes"
-	infoMentions = "mentions"
+	infoStarred   = "starred"
+	infoPerms     = "perms"
+	infoChanges   = "changes"
+	infoMentions  = "mentions"
+	infoMentioned = "mentioned" // whom a message's @admin or custom mention notifies
 )
 
 // openInfoSub shows one of the panel's pages.
@@ -66,6 +68,8 @@ func (u *UI) infoSubRows(gtx C, c *model.Chat, info *model.ChatInfo) []layout.Wi
 		return u.changeRows()
 	case infoMentions:
 		return u.customMentionPage(gtx, c, info)
+	case infoMentioned:
+		return u.mentionPeopleRows(gtx, info)
 	}
 	return nil
 }
