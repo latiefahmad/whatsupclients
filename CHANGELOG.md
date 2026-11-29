@@ -76,6 +76,10 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   or caption show their first lines and end with a "Read more" link; a status
   shown whole scrolls, and holds the update until you click or press Escape.
 
+- **Announcement replies** — a pill on a community announcement counts its
+  replies and opens them in a small chat over the conversation, where any
+  member can write one.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New
