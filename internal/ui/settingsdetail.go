@@ -108,6 +108,7 @@ var settingsViews = map[string]struct {
 	"snippets":      {settingExtras, "snippets"},
 	"afklist":       {settingAFKList, ""},
 	"gray":          {settingExtras, "gray"},
+	"commands":      {settingExtras, "commands"},
 	"help":          {settingHelp, ""},
 }
 
@@ -199,6 +200,8 @@ func (u *UI) settingsTitle() string {
 		return "Speakers"
 	case "gray":
 		return "Ethically gray features"
+	case "commands":
+		return "Your commands"
 	case "advanced":
 		return "Advanced"
 	case "stickers":
@@ -227,6 +230,8 @@ func (u *UI) settingsPage() []settingsSection {
 		return u.blockedContacts()
 	case "gray":
 		return u.graySettings()
+	case "commands":
+		return u.userCommandSettings()
 	case "advanced":
 		return u.advancedSettings()
 	case "stickers":

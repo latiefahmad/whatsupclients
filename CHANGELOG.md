@@ -53,6 +53,14 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   mathematical letters and many symbols, now come from whichever installed font
   covers them instead of showing a box.
 
+- **Your own slash commands** - add commands from JavaScript files under
+  Extra features > Your commands: a template of the text to send, or a script
+  that sends messages of any kind, asks with buttons, shows notes and lists a
+  group's members, with a Baileys-like `sock` for chats, groups and contacts.
+
+- **Delete a group status** - your own status in a group can be deleted for
+  everyone from the viewer.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New

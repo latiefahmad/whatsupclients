@@ -138,6 +138,9 @@ without opening a single menu.
 | `/snippet save [name or text]` | Saves the message you reply to, or the text itself |
 | `/catch` | Opens the stored payload of the message you reply to |
 
+You can also add commands of your own, as templates or small scripts with a Baileys-like `sock`, under
+**Extra features > Your commands**: see [Writing your own slash commands](docs/commands.md).
+
 ### Snippets
 
 Save the messages you send over and over in *Settings > Extra features > Snippets*, then send one with

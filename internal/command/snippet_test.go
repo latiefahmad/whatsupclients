@@ -23,6 +23,9 @@ func (h *snippetHost) Do(work func() func())                            { work()
 func (h *snippetHost) Copy(string)                                      {}
 func (h *snippetHost) Confirm(_, _, _ string, _ bool, run func())       { run() }
 func (h *snippetHost) PickImage(func(string))                           {}
+func (h *snippetHost) PickFile(string, func(model.Attachment))          {}
+func (h *snippetHost) LookupPhone(string, func(model.PhoneEvent))       {}
+func (h *snippetHost) Online() bool                                     { return true }
 func (h *snippetHost) Sent(*model.Message)                              {}
 func (h *snippetHost) Draft(string) model.Draft                         { return model.Draft{} }
 func (h *snippetHost) SetGhost(bool)                                    {}

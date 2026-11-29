@@ -40,6 +40,9 @@ What `hypermeow.patch` does (marked `WhatsUpClients patch`):
 - `send.go`: a `MESSAGE_UNSCHEDULE` protocol message (taking a scheduled
   message back) goes with `edit="7"`, as phones send it. hypermeow sent it
   with no edit attribute.
+- `send.go`: a group status revoke, wrapped in `groupStatusMessageV2`, takes
+  its edit attribute (7 for your own, 8 as an admin) from the inner protocol
+  message. A bare revoke is acked as a chat revoke and leaves the status up.
 - `send.go`: a sticker with a sound (`audioStickerMessage`) goes as
   `type="media"` with `mediatype="sticker"`, as phones send it. hypermeow sent
   it as `type="text"`. `audiosticker_patch_test.go` checks it.
