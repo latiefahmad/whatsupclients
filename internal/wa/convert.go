@@ -214,6 +214,26 @@ func hdCopyOf(m *waE2E.Message) string {
 	return ""
 }
 
+// copyOf returns the ID of the message m is another file of, or "": an HD
+// photo or video, a video in HEVC or AV1, or a motion photo's clip. The
+// association can sit on any of the envelopes around the media, as an
+// album's can.
+func copyOf(m *waE2E.Message) string {
+	for i := 0; i < 5 && m != nil; i++ {
+		a := m.GetMessageContextInfo().GetMessageAssociation()
+		switch a.GetAssociationType() {
+		case waE2E.MessageAssociation_HD_IMAGE_DUAL_UPLOAD, waE2E.MessageAssociation_HD_VIDEO_DUAL_UPLOAD,
+			waE2E.MessageAssociation_HEVC_VIDEO_DUAL_UPLOAD, waE2E.MessageAssociation_AV1_VIDEO_DUAL_UPLOAD,
+			waE2E.MessageAssociation_MOTION_PHOTO:
+			if id := a.GetParentMessageKey().GetID(); id != "" {
+				return id
+			}
+		}
+		m = unwrapOnce(m)
+	}
+	return ""
+}
+
 func describe(m *waE2E.Message) content {
 	outer := m
 	m = unwrap(m)

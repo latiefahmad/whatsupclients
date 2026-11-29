@@ -137,6 +137,9 @@ Gotchas already found in the pinned version (v0.10.x):
 - A video note is a `ptvMessage`, the same protobuf as a `videoMessage`, so its stored
   blob doesn't say which it was. It keeps `media` = `MediaVideo`, `Message.Round` is read
   from the payload, and `asVideoNote` turns the blob back when it's forwarded or quoted.
+- A video you send goes with a JPEG of its first frame and its size (`videoStill`,
+  `internal/wa/files.go`, through `video.Still`, on the upload's goroutine): without them
+  phones that haven't downloaded it showed a gray box of any size.
 - Lottie stickers (`isLottie`, mimetype `application/was`) are a zip holding
   `animation/animation.json`; WhatsApp Web plays them with lottie-web 5.12.2's SVG
   renderer. `internal/lottie` draws them in Go, a frame at a time at the size shown
@@ -534,7 +537,7 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    and /catch's payload dialog) in snippets.go; and
                    the Extra features settings page in extras.go (the app's own features,
                    such as slash commands, Sticker reactions (the reaction picker's Sticker tab), Extended mentions (one switch for @admin, custom mentions, @Tim frontend: people you
-                   pick in a group, named and mentioned like @admin, in custommention.go, and mentions in private chats, of the other person only), the Privacy mode toggle, Block screen
+                   pick in a group, named and mentioned like @admin, in custommention.go, and mentions in private chats and your own chat, of the other person and you), the Privacy mode toggle, Block screen
                    recording and Raw photos: each off until turned on), and
                    its Ethically gray features page (Edit history, Keep deleted messages, Replay view
                    once, and commands marked Gray, like /ghost, each with a switch of its own);

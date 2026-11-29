@@ -198,3 +198,26 @@ func TestStatusViews(t *testing.T) {
 		t.Errorf("after expiry: %+v", v)
 	}
 }
+
+// TestStatusCopyDropped checks that a status's second file, which points back
+// to it, isn't kept as another update.
+func TestStatusCopyDropped(t *testing.T) {
+	b := &Backend{}
+	video := &waE2E.VideoMessage{Mimetype: proto.String("video/mp4"), URL: proto.String("https://mmg.whatsapp.net/x"), MediaKey: []byte{1}}
+	evt := func(id string, ctx *waE2E.MessageContextInfo) *events.Message {
+		e := &events.Message{Message: &waE2E.Message{VideoMessage: video, MessageContextInfo: ctx}}
+		e.Info.ID = id
+		e.Info.Chat = types.StatusBroadcastJID
+		return e
+	}
+	if statusCopy(evt("A", nil)) {
+		t.Error("a status without an association is a copy")
+	}
+	copyCtx := &waE2E.MessageContextInfo{MessageAssociation: &waE2E.MessageAssociation{
+		AssociationType:  waE2E.MessageAssociation_HD_VIDEO_DUAL_UPLOAD.Enum(),
+		ParentMessageKey: &waCommon.MessageKey{ID: proto.String("A")},
+	}}
+	if _, ok := b.parseStatus(t.Context(), evt("B", copyCtx)); ok {
+		t.Error("the copy of status A was kept")
+	}
+}

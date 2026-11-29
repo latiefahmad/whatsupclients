@@ -132,6 +132,9 @@ type Quote struct {
 	// Album marks a reply to a whole album: ID is the album's
 	// (Message.Album), which no message has for its own.
 	Album bool
+	// ViewOnce marks a quote of a view once message: Text is empty,
+	// since what it shows is shown once.
+	ViewOnce bool
 }
 
 // Reply is a reply to an announcement of a community, by a member who
