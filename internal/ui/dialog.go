@@ -36,6 +36,7 @@ const (
 	dialogChannel  // Create channel (channelinfo.go)
 	dialogSchedule // Schedule message (scheduled.go)
 	dialogLockCode // Chat lock's secret code (chatlock.go)
+	dialogSync     // the history sync's progress (syncprogress.go)
 )
 
 type dialogButton struct {
@@ -230,6 +231,8 @@ func (u *UI) layoutDialog(gtx C) {
 		panel = record(gtx, u.schedulePanel)
 	case dialogLockCode:
 		panel = record(gtx, u.lockCodePanel)
+	case dialogSync:
+		panel = record(gtx, u.syncPanel)
 	}
 	x, y := (sz.X-panel.size.X)/2, (sz.Y-panel.size.Y)/2
 	r := gtx.Dp(16)

@@ -23,7 +23,7 @@ func newAccountsHost(t *testing.T) *host {
 	}
 	l := accounts.Load(root)
 	b, _ := open(root)
-	h := &host{b: b, o: Options{Accounts: l, Open: open}, reqs: make(chan request, 16), syncPct: -1}
+	h := &host{b: b, o: Options{Accounts: l, Open: open}, reqs: make(chan request, 16)}
 	h.notes = newNotifier(b, h)
 	b.Start(h.poke)
 	h.poll(false)

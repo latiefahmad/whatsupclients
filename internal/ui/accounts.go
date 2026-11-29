@@ -225,7 +225,8 @@ func (h *host) useBackend(b model.Backend) {
 	b, _ = withAuto(b)
 	h.b = b
 	loadPerf(b)
-	h.conn, h.syncPct, h.queue = model.ConnEvent{}, -1, nil
+	h.conn, h.queue = model.ConnEvent{}, nil
+	h.sync, h.catchUp = model.SyncEvent{}, model.CatchUpEvent{}
 	if cur := h.o.Accounts.Current(); cur != nil && cur.Linked() {
 		// Show the chats right away; the backend reports the real state
 		// once it starts.

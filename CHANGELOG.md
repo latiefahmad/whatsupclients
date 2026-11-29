@@ -24,6 +24,11 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   the people its text mentions. A view once message is quoted as what it is,
   never as its text.
 
+- **Missed messages and sync progress** — after being offline, a card over the
+  chat list counts the messages that were missed as they come in; while a new
+  link's older messages sync, a banner above the chat list follows their
+  progress and opens a dialog, which says when the phone paused or stopped.
+
 - **Reply to a whole album** - reply from any picture's menu, or double click
   the album, and the reply quotes all of it; "Reply to this photo" keeps it to
   one picture. Privacy mode now hides albums, runs of stickers, the pinned
