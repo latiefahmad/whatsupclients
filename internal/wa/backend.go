@@ -101,6 +101,7 @@ type Backend struct {
 	liveGen atomic.Int64
 	abouts  aboutCache // contacts' about texts (about.go)
 
+	themeMu      sync.Mutex // guards the chats' shared themes (chattheme.go)
 	statusPriv   statusPrivacy
 	searchMu     sync.Mutex
 	searchCancel context.CancelFunc // the running SearchMessages of a chat
@@ -553,6 +554,7 @@ func (b *Backend) wipeData() {
 		b.log.Errorf("wipe message store: %v", err)
 	}
 	b.cleanSnippetMedia()
+	_ = os.RemoveAll(b.themeDir())
 }
 
 func (b *Backend) Chats() []*model.Chat {
@@ -831,6 +833,7 @@ func (b *Backend) handle(evt any) {
 			b.refreshGroupNames()
 			b.resyncAppStateOnce()
 			b.refreshChannels()
+			b.fetchThemes(ctx)
 			// A change kept from an earlier attempt goes out as soon as the
 			// connection is back; the collection needn't sync first.
 			for _, name := range appstate.AllPatchNames {
@@ -1336,6 +1339,7 @@ func (b *Backend) resyncAppStateOnce() {
 
 func (b *Backend) onMessage(e *events.Message) {
 	ctx := b.ctx
+	b.logChatTheme(e)
 	if isStatus(e.Info.Chat) || isGroupStatus(e) || b.isGroupStatusRevoke(e) {
 		b.onStatus(e)
 		return
@@ -1344,6 +1348,7 @@ func (b *Backend) onMessage(e *events.Message) {
 		return
 	}
 	b.noteTimer(ctx, e)
+	b.noteTheme(ctx, b.canonical(ctx, e.Info.Chat).String(), e)
 	p, ok := b.parse(ctx, e)
 	if !ok || p.target != "" {
 		// What came after "Waiting for this message" may show nothing.

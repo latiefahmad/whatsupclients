@@ -412,6 +412,18 @@ Gotchas already found in the pinned version (v0.10.x):
   unanswered ping reconnects; `InitialAutoReconnect` retries a first connect that
   failed; and `AutoReconnectHook` caps hypermeow's wait between tries (2 s more
   each time, without end) at 10 s.
+- A chat's theme set for everyone is a `CHAT_THEME_SETTING` protocol message (34,
+  `chatThemeSetting`), in groups and private chats, that goes as `type="media"` with
+  `mediatype="chat_theme"` (hypermeow's patch), or Android drops it. It names a color scheme
+  (`colorSchemeID`), a wallpaper, both, or `clearTheme`; what it leaves out stays, so
+  `mergeTheme` (`internal/wa/chattheme.go`) merges it into the chat's state in `wz_meta`, in
+  the order of the stanzas' times (`settingTimestampMS` is the sender's word). A photo is
+  uploaded as `chat-wallpaper-image` under `WhatsApp Chat Wallpaper Keys`; WhatsApp's own
+  (`stockImageID`) come from `static.whatsapp.net/downloadable`. The UI lays it over the
+  chat's look (`sharedLook`) and drops it when the user picks or resets one: whichever came
+  last shows. In a group any member may set it, unless only admins edit its settings (`Locked`).
+  Other clients send scheme IDs WhatsApp Web lacks (`Red@Minimal`). With `-debug`
+  each is logged whole, a photo's media key included.
 - Missed messages come only when asked for, a batch at a time
   (`<ib><offline_batch count="200"/></ib>`, `offline_patch.go` in hypermeow's patch):
   the login says pull mode, and unasked the server sent about 20 a second, so 10,000
@@ -631,7 +643,8 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    wallpaper: a theme's, a plain color or a photo of yours; per chat or for
                    every chat) and the Chat theme dialog's pages in chattheme.go, a photo
                    wallpaper (cropped around a point you pick on its Photo position page,
-                   only the part that shows decoded) in wallphoto.go, their tables
+                   only the part that shows decoded) in wallphoto.go, one set for everyone in a chat
+                   (theirs over yours, and the panel's Everyone rows) in sharedtheme.go, their tables
                    read from WhatsApp Web's modules in chatthemes.go, and the App theme color
                    (Settings > Appearance > App theme, the accent across the app) in apptheme.go; palettes
                    (the same page's Palette: Catppuccin, Tokyo Night, Gruvbox, Everforest, Solarized or Ayu
@@ -715,7 +728,8 @@ internal/wa/       hypermeow backend: pairing, events, SQLite message store, nam
                    each was set from a raw usync) and a chat's Advanced chat privacy
                    (LIMIT_SHARING, kept with its info; it can't be set) in about.go;
                    a chat's disappearing-messages timer (wz_chats.ephemeral, for the
-                   avatars' timer badge) in timer.go;
+                   avatars' timer badge) in timer.go; chats' themes set for everyone
+                   (CHAT_THEME_SETTING, their photos in <data>/chat-themes) in chattheme.go;
                    status privacy and your audiences (the status_privacy app state action),
                    the messages that say a status mentioned you or a group (wz_status_mentions)
                    in statusmention.go;

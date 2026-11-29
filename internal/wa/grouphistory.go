@@ -82,6 +82,7 @@ func (b *Backend) historyMessages(ctx context.Context, cli *whatsmeow.Client, ra
 		if err != nil {
 			continue
 		}
+		b.noteTheme(ctx, jid.String(), evt)
 		if isGroupStatus(evt) {
 			if st, ok := b.parseStatus(ctx, evt); ok && st.revoke == "" {
 				statuses = append(statuses, st)

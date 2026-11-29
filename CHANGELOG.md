@@ -80,6 +80,12 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   replies and opens them in a small chat over the conversation, where any
   member can write one.
 
+- **Chat themes for everyone** — anyone in a chat can set its theme and
+  wallpaper for everyone in it, from the Chat theme panel's "Set for
+  everyone", or reset it again for the theme each person has. Each of them
+  can still change it for themselves, and whichever came last shows; a photo
+  a theme carries comes down on its own, and the change is noted in the chat.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New
