@@ -128,6 +128,7 @@ var (
 	icVolumeFill    = icon.VolumeUpFill
 	icVolumeOffFill = icon.VolumeOffFill
 	icSoundBars     = icon.SoundBars
+	icMusic         = icon.MusicNote // a status's song (status.go)
 
 	// Settings > Performance.
 	icSpeed  = icon.Speed

@@ -779,6 +779,9 @@ func (u *UI) previewParts(c *model.Chat, last *model.Message) []layout.FlexChild
 		case last.Kind == model.KindWaiting:
 			children = append(children, small(icClock, p.TextSecondary, 17, 4))
 			txt, italic = "Waiting for this message. This may take a while.", true
+		case last.LocationRequest:
+			children = append(children, small(mediaIcon(model.MediaLocation), p.TextSecondary, 17, 4))
+			txt = "Location request"
 		case last.Kind == model.KindSystem && last.Notice == model.NoticeMissedCall:
 			children = append(children, small(icCall, p.Danger, 18, 4))
 		case last.Kind == model.KindViewOnce:

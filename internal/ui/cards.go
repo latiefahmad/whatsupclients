@@ -612,3 +612,15 @@ func pollVoters(votes []model.Vote, i int) []model.Vote {
 	}
 	return out
 }
+
+// locationRequestText is what a location request says. Only phones can
+// answer one, with a live location.
+func locationRequestText(m *model.Message) string {
+	switch {
+	case m.RequestCanceled:
+		return "Location request cancelled"
+	case m.FromMe:
+		return "You requested a location"
+	}
+	return "Requested your location. Share it from your phone."
+}

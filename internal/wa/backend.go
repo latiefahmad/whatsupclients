@@ -1433,6 +1433,8 @@ func (b *Backend) apply(info *types.MessageInfo, p parsed) {
 	case p.msg.Kind == model.KindSystem:
 		b.putSystem(ctx, p.msg)
 		return
+	case p.cancelReq:
+		_ = b.store.setMessageFlag(ctx, chat, p.target, "opened", true)
 	case p.vote != nil:
 		if err := b.store.putVote(ctx, b.db, chat, p.target, *p.vote); err != nil {
 			b.log.Warnf("vote on %s in %s: %v", p.target, chat, err)

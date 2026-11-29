@@ -256,6 +256,10 @@ type Message struct {
 	// it: WhatsApp sends view once media only to the phone, so it shows
 	// once someone replies to it, which carries it along.
 	Opened, OnPhone bool
+	// LocationRequest is a request for the recipient's location
+	// (requestLocationMessage), which only the phone can answer, and
+	// RequestCanceled is set once its sender took it back.
+	LocationRequest, RequestCanceled bool
 	// Notice is what a system message (KindSystem) is about.
 	Notice Notice
 	// Rich is an AI's answer in sections (rich.go), drawn instead of Text,
@@ -985,6 +989,14 @@ type StatusUpdate struct {
 	MentionChat, MentionMsg string
 	// Liked is set on someone else's update once you liked it.
 	Liked bool
+	// Song is the song its poster added, or nil.
+	Song *Song
+}
+
+// Song is a song added to a status update.
+type Song struct {
+	Artist, Title string
+	Explicit      bool
 }
 
 // StatusViewer is someone who saw one of your status updates.

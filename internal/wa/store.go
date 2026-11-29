@@ -202,6 +202,8 @@ var migrations = []string{
 	`ALTER TABLE wz_scheduled ADD COLUMN created INTEGER NOT NULL DEFAULT 0`,  // schedule.go
 	`ALTER TABLE wz_reveal_keys ADD COLUMN chat TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE wz_reveal_keys ADD COLUMN id TEXT NOT NULL DEFAULT ''`,
+	// A status's song, as musicColumn keeps it (statusmusic.go).
+	`ALTER TABLE wz_status ADD COLUMN music TEXT NOT NULL DEFAULT ''`,
 }
 
 func (s *msgStore) init(ctx context.Context) error {
@@ -842,6 +844,8 @@ func scanMessage(sc scanner) (rawMsg, error) {
 		here := r.hasBlob || m.Media == model.MediaNone && m.Text != ""
 		m.Opened, m.OnPhone = opened, !here && !(m.FromMe && m.Receipt <= model.Pending)
 	}
+	// A location request's opened column says it was taken back (locrequest.go).
+	m.RequestCanceled = m.LocationRequest && opened
 	return r, nil
 }
 

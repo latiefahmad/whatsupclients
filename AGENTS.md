@@ -381,7 +381,14 @@ Gotchas already found in the pinned version (v0.10.x):
   phone numbers and LIDs with error 400, so the patch's `statusLIDs` turns them all,
   your own account too, into LIDs. Reactions to statuses (your likes from the phone, others'
   likes of yours, shown in Viewed by) are kept in `wz_reactions` under status@broadcast.
+  A status's song is an interactive annotation's `embeddedMusic` (or a text status's
+  `musicMetadata`); `statusmusic.go` keeps its artist and title in `wz_status.music` and
+  the viewer shows them, since the song itself plays from Meta's music service.
   Status messages the app doesn't show are logged with their fields.
+- A location request (`requestLocationMessage`) is a message of its own
+  (`model.Message.LocationRequest`), which only the phone can answer; its sender takes it
+  back with a `requestLocationUpdateMessage` (CANCEL) whose target is kept in the message's
+  `opened` column (`internal/wa/locrequest.go`).
 - After sleep the connection is dead, but the kernel keeps the socket for minutes and
   hypermeow's keepalive runs on the monotonic clock, which stood still: it took three
   minutes awake to reconnect. `watchSleep` (`internal/wa/backend.go`) sees the wall

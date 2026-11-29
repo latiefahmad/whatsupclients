@@ -292,6 +292,8 @@ func notificationText(m *model.Message) string {
 	switch {
 	case m.Kind == model.KindViewOnce:
 		s = viewOnceLabel(m)
+	case m.LocationRequest:
+		s = "📍 Location request"
 	case m.Media == model.MediaNone:
 		s = m.Text
 		if s == "" {
