@@ -68,6 +68,8 @@ type Backend struct {
 
 	names     nameCache
 	syncTimer *time.Timer
+
+	receiptQueue receiptQueue // the grouped receipts' (receipts.go)
 	// schedKick wakes runScheduled (schedule.go).
 	schedKick chan struct{}
 

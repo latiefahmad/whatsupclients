@@ -370,6 +370,14 @@ Gotchas already found in the pinned version (v0.10.x):
   unanswered ping reconnects; `InitialAutoReconnect` retries a first connect that
   failed; and `AutoReconnectHook` caps hypermeow's wait between tries (2 s more
   each time, without end) at 10 s.
+- Missed messages come only when asked for, a batch at a time
+  (`<ib><offline_batch count="200"/></ib>`, `offline_patch.go` in hypermeow's patch):
+  the login says pull mode, and unasked the server sent about 20 a second, so 10,000
+  took nine minutes. `handlerQueueLoop` counts what it handled and asks again while two
+  batches or less are left; the queue holds 2048, since a full one resets the connection.
+  Grouped receipts are stored by one goroutine, up to 64 to a transaction
+  (`receiptQueue`, `internal/wa/receipts.go`): a goroutine each opened connections by
+  the hundreds and fought over the database.
 - Files dropped on the window come through an OLE drop target (`desktop.EnableDrop`).
   OLE wants it registered on the window's own thread, so the window is subclassed and
   the registration posted to it; the callbacks run on that thread and only queue.
