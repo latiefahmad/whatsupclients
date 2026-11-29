@@ -72,6 +72,10 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - **Delete a group status** - your own status in a group can be deleted for
   everyone from the viewer.
 
+- **"Read more" for long texts** — a group's description and a status's text
+  or caption show their first lines and end with a "Read more" link; a status
+  shown whole scrolls, and holds the update until you click or press Escape.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New
