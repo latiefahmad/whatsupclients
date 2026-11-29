@@ -71,6 +71,18 @@ Gotchas already found in the pinned version (v0.10.x):
 - The shaper never switches fonts for a space, so a space after an emoji takes the emoji
   font's (very wide) advance. `narrowEmojiSpaces` in `internal/ui/fonts.go` patches the
   bundled font's space glyphs at load time.
+- Roboto is bundled for the text where Segoe UI isn't installed (`bundledFonts` in
+  `internal/ui/fonts.go`); `robotoLineHeight` gives it Segoe UI's 1.33 em line height in
+  place, so everything that stacks lines keeps the sizes the UI was measured with. It comes
+  after the emoji family in `typeface`, so the emoji font (which also covers digits and
+  '#') still draws those first.
+- Emoji styles (Settings > Chats > Emoji style, `internal/ui/emojistyle.go`): 3D and a
+  custom pack replace the font's pictures through the patched go-text's `Font.BitmapHook`
+  (`emojiBitmap`), 2D animated plays them in the chosen places. `refreshEmoji` gives the
+  UI a new shaper when pictures arrive (Gio caches glyph pictures and whole lines for
+  good), at most once a second. The downloads and their frames come from
+  `internal/emojiset`, bounded by the `perf` prefs (`prefEmojiAnims`, `prefEmojiDec`,
+  `prefEmojiFPS`).
 - Gio never tells go-text's font map the script (`SetScript`), so a character was only
   looked for in the families `typeface` names, at the weight asked for; the rest were
   boxes although installed. `resolveAnywhere` (`patches/typesetting.patch`) then searches
@@ -540,7 +552,8 @@ dependency, re-read the changelog and fix any deprecations in the same change.
 ## Layout
 
 ```
-cmd/whatsup/        desktop app entry point (-demo for fake data, -debug for protocol logs)
+cmd/whatsup/        desktop app entry point (-demo for fake data, -debug for protocol logs;
+                    -headless runs the watch app's server without a window, see internal/remote)
 cmd/screenshot/    headless renderer that writes UI previews to PNG (for docs and review)
 cmd/memprobe/      Windows memory benchmark: clicks through stored or demo chats, prints memory;
                    -scroll scrolls instead and prints frame times and the frame rate
@@ -655,7 +668,8 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    palette with the theme's hue as the accent (`UI.themed`, `themeHues`), never
                    WhatsApp's colors; the
                    info panel's own pages (starred messages, group permissions, member
-                   changes) in infopages.go; the Media panel (the rail's Media button:
+                   changes) in infopages.go, and a chat's Media, links and docs page (the
+                   Media panel's tiles and rows for one chat) in infomedia.go; the Media panel (the rail's Media button:
                    media, docs and links from every chat, or one chat's) in gallery.go; the list column's
                    draggable edge and hiding it (the open page's rail button, Ctrl+Shift+L) in split.go; a sender's run of stickers, side by side as many to a
                    line as fit, in stickerrow.go; video notes (a circle like a sticker, without a
@@ -667,18 +681,27 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    the order of their tabs) in stickermanage.go, and Settings > Performance > Advanced > Stickers (Your stickers, the
                    picker's animation and keeping it open, stickers playing at once, the Lottie
                    frame rate; app prefs read into `perf`) in stickers.go; a text of one to three emojis
-                   alone, drawn big without a bubble like a sticker, in jumbo.go; an AI's answer
+                   alone, drawn big without a bubble like a sticker, in jumbo.go; the emoji
+                   styles (2D, 2D animated, 3D and custom packs; Settings > Chats > Emoji
+                   style) in emojistyle.go, whose labels take their emojis from its hook
+                   (label.go); the ⋮ menus' submenus (a row whose arrow opens another menu
+                   beside it, by click or as the pointer rests on it) in submenu.go, and the
+                   focus helpers (focusTrap, focusSoon) in keyboard.go; an AI's answer
                    (Meta AI's rich responses: headings, lists, code blocks with a copy button,
                    tables and formulas) in richresponse.go; the New chat panel and the
                    New group flow (also "Create a similar group") in newchat.go; the settings
-                   pages (profile, account, privacy, chats, media, storage, shortcuts, help) in
-                   settingsdetail.go (their search in settings.go; media rows and storage
+                   pages (profile, account, privacy, chats, appearance, media,
+                   notifications, shortcuts, performance, extras, help) in
+                   settingsdetail.go (their search in settings.go; media rows and download
                    toggles in settingsmedia.go, devices listed through winmm); the window's zoom (Settings > General > Font size,
                    Ctrl with +, - and 0, and the bubble that shows it) in scale.go; privacy
                    mode (names and messages drawn as bars, pictures blurred, shown under
                    the pointer; the title bar's eye and Ctrl+Shift+P, once the Privacy mode
                    toggle on the Extra features page is on) in privacy.go: `u.hiding` sets `u.secret`, which
-                   `u.label`, `layoutSpans`, `drawAvatar` and `messageImage` read
+                   `u.label`, `layoutSpans`, `drawAvatar` and `messageImage` read; and the
+                   headless mode (a windowless host, `-headless`, that keeps the account
+                   connected and serves the watch app, with phone-number linking) in
+                   headless.go and its server wiring in remote.go
 internal/ui/icon/  Material Symbols from SVG path data (symbols.go is generated) and the
                    wallpaper doodles
 internal/ui/styledtext/  gio-x styledtext, vendored with a fix for bitmap emoji
@@ -703,7 +726,12 @@ internal/sticker/  turns a picture into a 512x512 sticker, with meme text in the
                    WebP, and libwebp needs cgo or, translated to Go, adds megabytes. Videos,
                    GIFs and animated WebP become animated stickers through the system's
                    ffmpeg (anim.go), when there is one, and so does a sticker's sound (sound.go)
-internal/wa/       hypermeow backend: pairing, events, SQLite message store, name resolution;
+internal/emojiset/ the emoji sets the styles download: Noto's 2D font, and its 3D
+                   and animated emojis one picture at a time (the 3D font alone is
+                   148 MB), kept in a folder of the app's data with a pack of the
+                   user's own (custom.go). No Gio here
+internal/wa/       hypermeow backend: pairing (QR, or an 8-character code for a
+                   phone number, paircode.go), events, SQLite message store, name resolution;
                    what a stored message shows, read from its payload (raw_payload, which
                    /catch shows, and edit_payload), in payload.go;
                    counting the messages missed while offline as they come in catchup.go, the history
@@ -770,6 +798,13 @@ internal/update/   updates from GitHub releases when the user asks (Settings > H
                    the signed SHA256SUMS, swaps the executable (the running one moves to
                    .old on Windows) and the UI restarts it with -wait-pid (ui/update.go).
                    Only tag builds (-X main.version=v1.2.3) update
+internal/remote/   the watch app's HTTP server: the open account's chats, messages,
+                   sending, reactions, search and profile pictures over /v1 with a
+                   bearer token, every request run on the UI goroutine (Options.Do), and
+                   the headless mode's phone-number linking (login.go). internal/ui/headless.go
+                   and remote.go wire it up
+internal/termqr/   draws the pairing QR code in the terminal, in half blocks, for the
+                   headless mode
 internal/accounts/ the WhatsApp accounts linked on this computer (accounts.json), each with
                    a data directory of its own: the first is the data directory itself,
                    the ones added later are accounts/<n>
@@ -788,6 +823,11 @@ while the window is minimized and Gio draws no frames.
   (`dropCaches`; add new package-level drawing caches there). The backend keeps running;
   the next window gets a fresh `UI` built from the stored chats plus the latest
   `ConnEvent`. `-background` starts without a window (start at login).
+- `-headless` runs the host with no window, tray icon or notifications at all
+  (`internal/ui/headless.go`): the account stays connected and `internal/remote`
+  serves the watch app. It links with a phone number's 8-character code
+  (`internal/wa/paircode.go`) or the QR code, drawn in the terminal by
+  `internal/termqr`. The token is `-token`/`$WHATSUP_TOKEN`, kept from then on.
 - Every backend event goes through `host.poll`: the notifier (`notifications.go`) sees
   them all, and the window's `UI` gets them through `hostBackend.Poll`. Only
   `MessageEvent`s with `New` set notify; backends set it for messages that just arrived
@@ -912,6 +952,7 @@ sh patches/apply.sh            # once after cloning: builds the patched go-text 
 go run ./cmd/whatsup            # run the app (links to WhatsApp via QR code)
 go run ./cmd/whatsup -demo      # run with fake chats, no network
 go run ./cmd/whatsup -background  # start in the tray, without a window
+go run ./cmd/whatsup -headless  # no window at all: the watch app's server (internal/remote)
 go run ./cmd/screenshot        # render preview PNGs into ./docs/
 # Every screenshot in README.md (the list is readmeShots in cmd/screenshot/readme.go;
 # snippets.PNG has no scene hook and stays handmade):

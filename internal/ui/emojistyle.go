@@ -31,7 +31,7 @@ import (
 	"github.com/latiefahmad/whatsupclients/internal/webpanim"
 )
 
-// Settings > Appearance > Emoji style. Noto Color Emoji, the 2D font, is
+// Settings > Chats > Emoji style. Noto Color Emoji, the 2D font, is
 // bundled; Noto's animated and 3D emojis (the 3D font alone is 148 MB)
 // download a picture at a time, the first time each shows
 // (internal/emojiset). The 2D picture shows until then, and for good where

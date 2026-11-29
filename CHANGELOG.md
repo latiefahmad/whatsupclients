@@ -9,6 +9,41 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.43] - 2026-11-30
+
+### ✨ New
+
+- **Emoji styles** — choose how emojis look under *Settings > Chats > Emoji
+  style*: **2D** (Noto Color Emoji), **2D animated**, **3D**, or a **custom**
+  pack of your own. Noto's animated and 3D emojis come down a picture at a
+  time, the first time each shows; the 2D picture shows until then. For 2D
+  animated, pick the places (messages, the picker, and everywhere else) where
+  they play.
+
+- **A watch app's server** — start the app without a window (`-headless`) and
+  it keeps the account connected and serves your chats over HTTP to a watch
+  app on your phone's network. Link it with the phone's "Link with phone
+  number instead" and the 8-character code this asks for (`-phone`), or with
+  the QR code as usual.
+
+- **Reactions with a sticker, always** — the reaction picker's Sticker tab no
+  longer waits behind an extra feature; it's there whenever a message can take
+  one.
+
+- **Remembered photo quality** — the send view keeps the quality you picked
+  last (Standard, HD or Raw) and offers it again for the next photos.
+
+- **Roboto where Segoe UI isn't installed** — the text fallback on Linux and
+  elsewhere is now the bundled Roboto, given Segoe UI's line height so stacked
+  lines keep their sizes, instead of the Go fonts.
+
+- **The WhatsApp Web layout** — the settings follow WhatsApp Web's pages:
+  *Chats* holds Display (profile pictures, theme, default chat theme, emoji
+  style) and Chat settings (media upload quality, auto-download, Enter is
+  send), and *Appearance* holds the palette and the app theme color. The ⋮
+  menus open their choices in submenus, a chat's info panel has WhatsApp Web's
+  media page, and New list is the same flow as New chat.
+
 ## [v1.9.42] - 2026-11-29
 
 ### ✨ New

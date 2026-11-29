@@ -49,6 +49,9 @@ exactly as WhatsApp's other linked devices do.
 - **Scheduled messages send on time** — WhatsApp's own, even with the app closed: right-click
   or hold the send button, or press Ctrl+Shift+Enter.
 - **AFK replies answer for you** while you're away, until you send something yourself.
+- **A watch app's server** — run the app without a window (`-headless`) and it
+  serves your chats to the watch app on your phone's network, linked with the
+  phone's "Link with phone number instead".
 - **Notifications arrive live**, with Reply and Mark as read on Windows.
 
 ## Screenshots
@@ -93,6 +96,7 @@ exactly as WhatsApp's other linked devices do.
 - **Light and dark themes**, WhatsApp's doodle wallpaper, System default that follows the OS.
 - **Chat themes and wallpapers** per chat or for every chat: WhatsApp's color schemes (vibrant, tonal and minimal), plain colors and photo wallpapers, with an App theme accent.
 - **Color palettes** instead of WhatsApp's colors: Catppuccin, Tokyo Night, Gruvbox, Everforest, Solarized or Ayu, one flavor each for the light and dark theme, and the Color grid then offers the palette's own accents.
+- **Emoji styles** — 2D, 2D animated, 3D, or a custom pack of your own, from *Settings > Chats > Emoji style*. Noto's 3D and animated emojis come down as they're needed.
 - **Font size** from 70% to 200%, with Ctrl + `+` / `-` / `0`.
 - **Updates from signed GitHub releases**, checked automatically and offered as *Update now* or *Later*.
 
