@@ -77,6 +77,9 @@ What `typesetting.patch` does (each change is marked `WhatsUpClients patch`):
   it's drawn as a box. Gio never calls `SetScript`, so without this, Thai,
   mathematical letters and many symbols were boxes where fonts of theirs were
   installed. Private use runes still are: icon fonts cost up to 37 MB to open.
+- `font/font.go`, `font/renderer.go`: a `Font.BitmapHook` can replace a bitmap
+  glyph's picture (`GlyphDataBitmap`), which the emoji styles draw their 3D and
+  custom emoji with (`internal/ui/emojistyle.go`).
 
 To move to another version of a patched module, change `go.mod`, run
 `apply.sh`, fix any rejected hunks in `third_party/<module>`, and regenerate

@@ -117,6 +117,7 @@ func main() {
 		},
 		Hidden:       *background || *embedding,
 		NotifyDir:    filepath.Join(*dataDir, "notifications"),
+		EmojiDir:     filepath.Join(*dataDir, "emoji"),
 		WallpaperDir: filepath.Join(*dataDir, "wallpapers"),
 		LinkFile:     linkFile,
 		Accounts:     list,

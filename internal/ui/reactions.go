@@ -59,6 +59,7 @@ const pillH unit.Dp = 24
 // after, if any, beside them, and returns the row's size. A running pop
 // scales the reactions in.
 func (u *UI) reactionPill(gtx C, dims D, ms []*model.Message, out, under bool, after part, pop animKey) D {
+	defer u.emojiIn(emojiReactions)()
 	counts, total := reactionCounts(ms)
 	u.conv.pill = image.Rectangle{}
 	p := u.pal
@@ -233,6 +234,7 @@ func (u *UI) reactionsChanged(m *model.Message) {
 
 // layoutReactions draws the open list of who reacted over everything.
 func (u *UI) layoutReactions(gtx C) {
+	defer u.emojiIn(emojiReactions)()
 	r := &u.reacts
 	if r.msgs == nil {
 		return

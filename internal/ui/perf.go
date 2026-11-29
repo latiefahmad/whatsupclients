@@ -33,10 +33,15 @@ const (
 	prefGCPercent  = "gc_percent"      // the GC's target, debug.SetGCPercent
 	prefTrimAfter  = "trim_after"      // seconds without a frame, or "never"
 	prefCPUs       = "cpus"            // GOMAXPROCS, or "" for all
+
+	prefEmojiAnims = "emoji_anims"    // MB of animated emoji frames
+	prefEmojiDec   = "emoji_decoders" // animated emojis decoding at once
+	prefEmojiFPS   = "emoji_fps"      // frames a second of animated emojis
 )
 
 var perfPrefs = []string{prefAnimations, prefSmoothScroll, prefAutoplay, prefSharpPhotos,
-	prefImageCache, prefLoadedMsgs, prefGCPercent, prefTrimAfter, prefCPUs}
+	prefImageCache, prefLoadedMsgs, prefGCPercent, prefTrimAfter, prefCPUs,
+	prefEmojiAnims, prefEmojiDec, prefEmojiFPS}
 
 // perfSettings is what the Performance prefs say, parsed.
 type perfSettings struct {
@@ -52,6 +57,9 @@ type perfSettings struct {
 	pickerAnim   string        // stickers in the picker: "" still, "hover" or "all"
 	keepPicker   bool          // the picker stays open after sending a sticker or GIF
 	cpus         int           // 0: all
+	emojiAnims   int           // bytes of animated emoji frames (emojiAnims)
+	emojiDec     int           // animated emojis decoding at once
+	emojiFPS     int           // frames a second of animated emojis
 	lottieFPS    int           // frames a second of Lottie stickers, at most (lottieFPS)
 }
 
@@ -63,6 +71,9 @@ var defaultPerf = perfSettings{
 	gcPercent:    50, // as cmd/whatsup sets it
 	trimAfter:    idleTrim,
 	stickers:     6,
+	emojiAnims:   16 << 20,
+	emojiDec:     2,
+	emojiFPS:     30,
 	lottieFPS:    30,
 }
 
@@ -117,6 +128,15 @@ func readPerf(b model.Backend) perfSettings {
 	p.keepPicker = b.Pref(prefKeepPicker) == "on"
 	if n, ok := num(prefCPUs, 1, runtime.NumCPU()); ok {
 		p.cpus = n
+	}
+	if n, ok := num(prefEmojiAnims, 2, 256); ok {
+		p.emojiAnims = n << 20
+	}
+	if n, ok := num(prefEmojiDec, 1, 8); ok {
+		p.emojiDec = n
+	}
+	if n, ok := num(prefEmojiFPS, 5, 120); ok {
+		p.emojiFPS = n
 	}
 	if n, ok := num(prefLottieFPS, 5, 120); ok {
 		p.lottieFPS = n
@@ -226,6 +246,12 @@ var perfKnobs = []*perfKnob{
 		about: "Pictures kept decoded in memory. A bigger cache shows pictures you scroll back to at once, " +
 			"instead of decoding them again.",
 		opts: []perfOpt{{"", "32 MB (default)"}, {"16", "16 MB"}, {"64", "64 MB"}, {"128", "128 MB"}}},
+	{key: prefEmojiAnims, title: "Animated emojis", ic: icEmoji,
+		about: "Frames of animated emojis kept in memory, for the 2D animated emoji styles. An emoji in a " +
+			"message takes about 150 to 350 KB, a big one sent alone about 1 to 2.5 MB. Emojis that don't fit " +
+			"show a still picture; those off screen for a few seconds let go of theirs. The app uses about " +
+			"twice this in all while they show: the frames, and a copy for the graphics card.",
+		opts: []perfOpt{{"", "16 MB (default)"}, {"4", "4 MB"}, {"8", "8 MB"}, {"32", "32 MB"}, {"64", "64 MB"}}},
 	{key: prefLoadedMsgs, title: "Messages kept loaded", ic: icChats,
 		about: "How much of the open chat stays in memory. Scrolling further loads more and lets go of the far end.",
 		opts:  []perfOpt{{"", "400 (default)"}, {"200", "200"}, {"800", "800"}, {"1600", "1600"}}},
@@ -239,6 +265,15 @@ var perfKnobs = []*perfKnob{
 			"Coming back costs a few milliseconds while the pages still in use return.",
 		opts: []perfOpt{{"", "After 10 seconds (default)"}, {"3", "After 3 seconds"}, {"30", "After 30 seconds"},
 			{"60", "After a minute"}, {"never", "Never"}}},
+	{key: prefEmojiDec, title: "Emoji decoding", ic: icSpeed,
+		about: "How many animated emojis are decoded at once, each on a core of its own. Decoding one takes " +
+			"about a quarter of a second of a core, the first time it shows at a size; after that it's " +
+			"read from disk. More start playing sooner; fewer leave more of the CPU to everything else.",
+		opts: []perfOpt{{"", "2 at a time (default)"}, {"1", "1 at a time"}, {"4", "4 at a time"}}},
+	{key: prefEmojiFPS, title: "Emoji frame rate", ic: icPlayFill,
+		about: "How often animated emojis move on. While any shows, the window is drawn again this many " +
+			"times a second. Noto's animations are made at about 30.",
+		opts: []perfOpt{{"", "30 a second (default)"}, {"15", "15 a second"}, {"60", "60 a second"}}},
 	{key: prefCPUs, title: "CPU cores", ic: icMemory,
 		about: "How many cores the app's work may use at once. Fewer keeps a busy moment, " +
 			"such as a history sync, from slowing down other apps, and makes it take longer.",
@@ -277,7 +312,8 @@ func (u *UI) perfSettingsPage() []settingsSection {
 		play.rows = append(play.rows, settingRow{key: "autoplay:" + o.v, kind: setRadio, title: o.label,
 			on: perf.autoplay == o.v, run: func() { u.setPerfPref(prefAutoplay, o.v) }})
 	}
-	play.note = "GIFs that don't play show their first picture: click one to play it in the viewer."
+	play.note = "GIFs that don't play show their first picture: click one to play it in the viewer. " +
+		"Never also keeps animated emojis still."
 	sharp := settingsSection{title: "Photos", rows: []settingRow{{key: prefSharpPhotos, kind: setToggle,
 		title: "Full-resolution previews", on: perf.sharpPhotos,
 		sub: "Photos in chats show as sharp as their bubble allows, from the downloaded photo. Off, they're " +
@@ -333,8 +369,8 @@ func (u *UI) advancedSettings() []settingsSection {
 		}}
 	return []settingsSection{
 		now,
-		{title: "Memory", rows: knobs(prefImageCache, prefLoadedMsgs, prefGCPercent, prefTrimAfter)},
-		{title: "CPU", rows: knobs(prefCPUs)},
+		{title: "Memory", rows: knobs(prefImageCache, prefEmojiAnims, prefLoadedMsgs, prefGCPercent, prefTrimAfter)},
+		{title: "CPU", rows: knobs(prefEmojiDec, prefEmojiFPS, prefCPUs)},
 		{rows: []settingRow{{key: "stickers", ic: icSticker, title: "Stickers",
 			sub:      "Your stickers, the picker, playing at once and frame rate",
 			trailing: icChevronRight, run: func() { u.openSettingsSub("stickers") }}}},
@@ -364,6 +400,7 @@ type memStats struct {
 	private      uint64 // the private working set; 0 where it isn't known
 	heap, fromOS uint64
 	images       int
+	emojis       int // bytes of animated emoji frames
 }
 
 // memoryStats draws Memory now: what Task Manager shows, the Go heap and
@@ -377,6 +414,9 @@ func (u *UI) memoryStats(gtx C) D {
 		s.at, s.private = now, memtrim.PrivateWorkingSet()
 		s.heap, s.fromOS = ms.HeapInuse, ms.HeapSys-ms.HeapReleased
 		s.images, _ = u.images.usage()
+		u.emojiAnims.mu.Lock()
+		s.emojis = u.emojiAnims.held
+		u.emojiAnims.mu.Unlock()
 	}
 	if !gtx.Now.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
@@ -393,6 +433,7 @@ func (u *UI) memoryStats(gtx C) D {
 	stat("Go heap in use", mb(s.heap))
 	stat("Go heap held from the system", mb(s.fromOS))
 	stat("Pictures decoded", mb(uint64(s.images))+" of "+mb(uint64(budget)))
+	stat("Animated emojis", mb(uint64(s.emojis))+" of "+mb(uint64(perf.emojiAnims)))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 

@@ -69,6 +69,7 @@ func (u *UI) statusMentionWidth(gtx C, c *model.Chat, m *model.Message) int {
 
 // layoutStatusMentionCard draws m's status mention card width px wide.
 func (u *UI) layoutStatusMentionCard(gtx C, c *model.Chat, m *model.Message, width int, bg, textCol, secondary color.NRGBA) D {
+	defer u.emojiIn(emojiQuotes)()
 	sm := m.StatusMention
 	side := gtx.Dp(70)
 	pic := statusMentionPic(sm)

@@ -583,6 +583,7 @@ func (u *UI) layoutSpansAligned(gtx C, spans []styledtext.SpanStyle, deco []span
 			}
 		})
 	}
+	st.Bitmap = u.textHook
 	fn := onSpan
 	if all&(decoStrike|decoLink) != 0 {
 		fn = func(gtx C, idx int, d D) {

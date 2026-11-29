@@ -54,7 +54,14 @@ func main() {
 	step := flag.Duration("step", 30*time.Millisecond, "with -film, time between frames")
 	readme := flag.Bool("readme", false, "render every screenshot in README.md into <out> (use -out docs/screenshots -w 1536 -h 841 -scale 1.25)")
 	flag.StringVar(&scheme, "scheme", "", "draw with this palette (catppuccin, catppuccin-macchiato, catppuccin-frappe, tokyonight, tokyonight-storm, tokyonight-moon, gruvbox, everforest, solarized, ayu), or palette:hue for another of its accents")
+	emojiStyle := flag.String("emoji", "", "draw emojis in this Emoji style (2d_anim_alone, 2d_anim, 3d or custom) from the pictures in -emojidir")
+	emojiDir := flag.String("emojidir", "", "with -emoji, a folder of downloaded emojis (the app's <data>/emoji)")
 	flag.Parse()
+	if *emojiStyle != "" {
+		if err := ui.PreviewEmojis(*emojiDir, *emojiStyle); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if *memprofile != "" {
 		defer func() {
 			runtime.GC()

@@ -38,6 +38,7 @@ func bundledFonts() []font.FontFace {
 		narrowEmojiSpaces(notoColorEmoji)
 		for _, f := range parseInPlace(notoColorEmoji) {
 			f.Font.Typeface = emojiTypeface
+			f.Face.(memFace).font.BitmapHook = emojiBitmap // the 3D and custom emoji styles
 			bundled = append(bundled, f)
 		}
 	})

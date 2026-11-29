@@ -27,19 +27,22 @@ func TestReadPerf(t *testing.T) {
 	for k, v := range map[string]string{
 		prefAnimations: "off", prefSmoothScroll: "off", prefAutoplay: "hover",
 		prefImageCache: "64", prefLoadedMsgs: "800", prefGCPercent: "200",
-		prefTrimAfter: "never", prefStickersPlaying: "2", prefPickerAnim: "hover", prefCPUs: "1", prefLottieFPS: "60",
+		prefTrimAfter: "never", prefStickersPlaying: "2", prefPickerAnim: "hover", prefCPUs: "1",
+		prefEmojiAnims: "64", prefEmojiDec: "4", prefEmojiFPS: "15", prefLottieFPS: "60",
 	} {
 		b.SetPref(k, v)
 	}
 	p := readPerf(b)
-	want := perfSettings{autoplay: "hover", imageCache: 64 << 20, loadedMsgs: 800, gcPercent: 200, stickers: 2, pickerAnim: "hover", cpus: 1, lottieFPS: 60}
+	want := perfSettings{autoplay: "hover", imageCache: 64 << 20, loadedMsgs: 800, gcPercent: 200, stickers: 2, pickerAnim: "hover", cpus: 1,
+		emojiAnims: 64 << 20, emojiDec: 4, emojiFPS: 15, lottieFPS: 60}
 	if p != want {
 		t.Fatalf("got %+v, want %+v", p, want)
 	}
 	// Values that don't parse, or are out of range, are the defaults.
 	for k, v := range map[string]string{
 		prefAutoplay: "sometimes", prefImageCache: "lots", prefLoadedMsgs: "50",
-		prefGCPercent: "-1", prefTrimAfter: "0", prefStickersPlaying: "99", prefPickerAnim: "sometimes", prefCPUs: "100000", prefLottieFPS: "0",
+		prefGCPercent: "-1", prefTrimAfter: "0", prefStickersPlaying: "99", prefPickerAnim: "sometimes", prefCPUs: "100000",
+		prefEmojiAnims: "1", prefEmojiDec: "0", prefEmojiFPS: "1000", prefLottieFPS: "0",
 	} {
 		b.SetPref(k, v)
 	}

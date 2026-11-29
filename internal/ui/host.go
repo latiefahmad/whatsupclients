@@ -18,6 +18,7 @@ import (
 	"github.com/latiefahmad/whatsupclients/internal/accounts"
 	"github.com/latiefahmad/whatsupclients/internal/auto"
 	"github.com/latiefahmad/whatsupclients/internal/desktop"
+	"github.com/latiefahmad/whatsupclients/internal/emojiset"
 	"github.com/latiefahmad/whatsupclients/internal/memtrim"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/notify"
@@ -46,6 +47,9 @@ type Options struct {
 	Relaunch []string
 	// NotifyDir keeps the pictures notifications show.
 	NotifyDir string
+	// EmojiDir keeps the emoji pictures that download (the animated and
+	// 3D emoji styles). "" doesn't download any: every style draws 2D.
+	EmojiDir string
 	// WallpaperDir keeps the photos chosen as chat wallpapers.
 	WallpaperDir string
 	// LinkFile holds chat links (wa.me, whatsup://) left by second
@@ -73,6 +77,9 @@ type Options struct {
 // it over (see openWindow), so requests are served even while a window is
 // open but minimized, when Gio draws no frames.
 func Run(b model.Backend, o Options) error {
+	if o.EmojiDir != "" {
+		emojiStore = emojiset.New(o.EmojiDir)
+	}
 	b, _ = withAuto(b)
 	loadPerf(b)
 	wallpaperDir = o.WallpaperDir

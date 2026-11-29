@@ -483,7 +483,7 @@ func (u *UI) layoutEmojiTab(gtx C) D {
 									fillRRect(gtx, image.Rect(0, 0, cellW, pitch), gtx.Dp(8), faded(p.PopupHover, h))
 								}
 								var dims D
-								if u.layoutEmojiImage(gtx, ch, gtx.Sp(29), image.Pt(cellW, pitch)) {
+								if u.layoutEmojiImage(gtx, ch, gtx.Sp(29), image.Pt(cellW, pitch), animateIn(emojiPanel)) {
 									dims = D{Size: image.Pt(cellW, pitch)}
 								} else {
 									dims = centerIn2(gtx, cellW, pitch, u.label(29, ch, p.Text).Layout)

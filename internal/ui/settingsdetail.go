@@ -95,6 +95,8 @@ var settingsViews = map[string]struct {
 	"lastseen":      {settingPrivacy, "lastseen"},
 	"blocked":       {settingPrivacy, "blocked"},
 	"chatsettings":  {settingChats, ""},
+	"emojistyle":    {settingAppearance, "emoji"},
+	"emojianim":     {settingAppearance, "emojianim"},
 	"appearance":    {settingAppearance, ""},
 	"apptheme":      {settingAppearance, "theme"},
 	"media":         {settingMedia, ""},
@@ -161,6 +163,8 @@ func (u *UI) settingsBack() {
 		s.editing = 0
 	case strings.HasPrefix(s.sub, "knob:"), s.sub == "stickers": // a page of the Advanced page
 		u.openSettingsSub("advanced")
+	case s.sub == "emojianim":
+		u.openSettingsSub("emoji")
 	case s.sub != "":
 		u.openSettingsSub("")
 	default:
@@ -204,6 +208,10 @@ func (u *UI) settingsTitle() string {
 		return "Your commands"
 	case "advanced":
 		return "Advanced"
+	case "emoji":
+		return "Emoji style"
+	case "emojianim":
+		return "Animated emojis"
 	case "stickers":
 		return "Stickers"
 	case "snippets":
@@ -234,6 +242,10 @@ func (u *UI) settingsPage() []settingsSection {
 		return u.userCommandSettings()
 	case "advanced":
 		return u.advancedSettings()
+	case "emoji":
+		return u.emojiStyleSettings()
+	case "emojianim":
+		return u.emojiPlaceSettings()
 	case "stickers":
 		return u.stickerSettings()
 	case "snippets":
@@ -337,6 +349,8 @@ func (u *UI) categoryPage(k int) []settingsSection {
 				trailing: icChevronRight, run: func() { u.openSettingsSub("theme") }},
 			{key: prefDoodles, kind: setToggle, title: "Wallpaper doodles", sub: "Draw doodles on the chat background",
 				on: u.doodles, run: func() { u.doodles = !u.doodles; setPref(b, prefDoodles, u.doodles) }},
+			{key: prefEmojiStyle, ic: icEmoji, title: "Emoji style", sub: emojiStyles[emojiStyle()].title,
+				trailing: icChevronRight, run: func() { u.openSettingsSub("emoji") }},
 		}}}
 	case settingShortcuts:
 		return shortcutSettings(prefOn(b, prefEnterSend))

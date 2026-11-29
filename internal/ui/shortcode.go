@@ -357,7 +357,7 @@ func (u *UI) layoutShortcodePicker(gtx C, st *shortcodeState) D {
 			e := op.Offset(image.Pt(gtx.Dp(10), (rowH-cell)/2)).Push(gtx.Ops)
 			cg := gtx
 			cg.Constraints = layout.Exact(image.Pt(cell, cell))
-			if !u.layoutEmojiImage(cg, ch, gtx.Sp(24), image.Pt(cell, cell)) {
+			if !u.layoutEmojiImage(cg, ch, gtx.Sp(24), image.Pt(cell, cell), animateIn(emojiPanel)) {
 				centerIn(cg, cell, u.label(24, ch, p.Text).Layout)
 			}
 			e.Pop()

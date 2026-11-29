@@ -12,6 +12,8 @@ import (
 	"github.com/go-text/typesetting/language"
 	"github.com/go-text/typesetting/shaping"
 	"golang.org/x/image/math/fixed"
+
+	"github.com/latiefahmad/whatsupclients/internal/emojiset"
 )
 
 // The emoji picker draws its emojis as pictures scaled to the cell, not as
@@ -33,7 +35,8 @@ var (
 )
 
 // emojiPNG returns the PNG of ch's glyph in the bundled emoji font, read in
-// place from the embedded font, or nil when ch isn't a single color glyph.
+// place from the embedded font (or the emoji style's, see emojiBitmap), or
+// nil when ch isn't a single color glyph.
 // It is safe to call from any goroutine.
 func emojiPNG(ch string) []byte {
 	face, glyphs := shapeEmoji([]rune(ch))
@@ -47,17 +50,42 @@ func emojiPNG(ch string) []byte {
 	return bm.Data
 }
 
-// shapeEmoji shapes text with the bundled emoji font alone.
-func shapeEmoji(text []rune) (*fontapi.Face, []shaping.Glyph) {
+// glyphPNG returns the PNG of the emoji font's glyph gid (following the
+// emoji style, as emojiPNG does), or nil. It is safe to call from any
+// goroutine.
+func glyphPNG(gid fontapi.GID) []byte {
+	f := loadEmojiFont()
+	if f == nil {
+		return nil
+	}
+	bm, ok := fontapi.NewFace(f).GlyphDataBitmap(gid)
+	if !ok || bm.Format != fontapi.PNG {
+		return nil
+	}
+	return bm.Data
+}
+
+// loadEmojiFont returns the bundled emoji font, parsed once, or nil when it
+// can't be read. Its pictures follow the emoji style (emojiBitmap), as the
+// shaper's do.
+func loadEmojiFont() *fontapi.Font {
 	emojiFontOnce.Do(func() {
 		bundledFonts() // patches the emoji font's spaces first
 		lds, err := ot.NewLoaders(ot.NewBytesReader(notoColorEmoji))
 		if err != nil || len(lds) == 0 {
 			return
 		}
-		emojiFont, _ = fontapi.NewFont(lds[0])
+		if f, err := fontapi.NewFont(lds[0]); err == nil {
+			f.BitmapHook = emojiBitmap
+			emojiFont = f
+		}
 	})
-	if emojiFont == nil {
+	return emojiFont
+}
+
+// shapeEmoji shapes text with the bundled emoji font alone.
+func shapeEmoji(text []rune) (*fontapi.Face, []shaping.Glyph) {
+	if loadEmojiFont() == nil {
 		return nil, nil
 	}
 	face := fontapi.NewFace(emojiFont)
@@ -117,9 +145,17 @@ func splitEmojis(s string) []string {
 }
 
 // layoutEmojiImage draws ch at text size px (like a label of that size
-// would), centered in a box of size. It reports false when ch has no
-// picture to draw, and the caller should fall back to a label.
-func (u *UI) layoutEmojiImage(gtx C, ch string, px int, size image.Point) bool {
+// would), centered in a box of size, animated when animate is set and the
+// animation is ready. It reports false when ch has no picture to draw, and
+// the caller should fall back to a label.
+func (u *UI) layoutEmojiImage(gtx C, ch string, px int, size image.Point, animate bool) bool {
+	if animate {
+		// An animation is square, as high as the still picture.
+		s := px * 128 / notoPpem
+		if u.drawEmojiAnim(gtx, emojiset.Name([]rune(ch)), s, image.Pt((size.X-s)/2, (size.Y-s)/2)) {
+			return true
+		}
+	}
 	// Gio draws a bitmap glyph scaled by px/ppem.
 	side := px * notoWidth / notoPpem
 	e := u.emojiImgs.get(ch, side, func() []byte { return emojiPNG(ch) })

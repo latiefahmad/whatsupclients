@@ -1080,6 +1080,7 @@ func (u *UI) layoutBubble(gtx C, c *model.Chat, m *model.Message, tail bool, max
 	textSize := unit.Sp(15.7)
 	if big := bigEmojiSize(m); big > 0 {
 		textSize = big
+		defer u.emojiIn(emojiAlone)()
 	}
 	text := m.Text
 	italic := false
@@ -1571,6 +1572,7 @@ func (u *UI) quoteTexts(q *model.Quote) (name, txt string) {
 // layoutQuote draws a quoted message: a colored bar, the author and a
 // snippet, plus the quoted picture's thumbnail when it's loaded (qm).
 func (u *UI) layoutQuote(gtx C, chat string, q *model.Quote, bg, secondary color.NRGBA, width int, qm *model.Message) D {
+	defer u.emojiIn(emojiQuotes)()
 	p := u.pal
 	name, txt := u.quoteTexts(q)
 	who := strings.TrimSuffix(name, quoteStatus)
