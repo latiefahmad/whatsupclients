@@ -281,6 +281,14 @@ Gotchas already found in the pinned version (v0.10.x):
   notifications, pins, timers and security code changes become the same stubs
   (`internal/wa/system.go`). `WebMessageInfo.key` is a required proto2 field, so a stub
   stored alone needs `AllowPartial` both ways, or it marshals to nothing.
+- A member adding people to a group can share its recent messages with them: a
+  `messageHistoryBundle` names who it's for and points to a file (`group-history`, Document
+  keys) of history sync's `WebMessageInfo`s, compressed, their keys written from the
+  sharer's side. `onHistoryBundle` (`internal/wa/grouphistory.go`) downloads it once and
+  stores its messages as history with every key turned into this device's; the bundle shows
+  as a system message to those it's for, and the `messageHistoryNotice` the others get to
+  them. `onHistory`'s parsing and storing are `historyMessages`/`storeHistory` so the bundle
+  uses them without touching the chat's settings.
 - Poll votes and event answers are encrypted with the poll's or event's message
   secret, which hypermeow stores as messages arrive. It decrypts votes
   (`DecryptPollVote`) but not event answers; `decryptEventResponse` (`internal/wa/polls.go`)
