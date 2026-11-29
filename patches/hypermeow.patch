@@ -1,6 +1,6 @@
 diff --git a/audiosticker_patch_test.go b/audiosticker_patch_test.go
 new file mode 100644
-index 0000000..f200f59
+index 0000000..7d37d82
 --- /dev/null
 +++ b/audiosticker_patch_test.go
 @@ -0,0 +1,19 @@
@@ -23,11 +23,70 @@ index 0000000..f200f59
 +		t.Errorf("mediatype %q, want sticker", got)
 +	}
 +}
+diff --git a/client.go b/client.go
+index 4423dc7..9fe0731 100644
+--- a/client.go
++++ b/client.go
+@@ -103,6 +103,8 @@ type Client struct {
+ 	socketLock       sync.RWMutex
+ 	socketWait       chan struct{}
+ 	handlerQueueWait chan struct{}
++	// WazzapClients patch: tests set it to see the batches asked for.
++	offlineBatchSent func(n int)
+ 
+ 	isLoggedIn            atomic.Bool
+ 	paired                atomic.Bool
+@@ -359,7 +361,9 @@ type SocketConfig struct {
+ 	RaceURLs []string
+ }
+ 
+-const handlerQueueSize = 256
++// WazzapClients patch: 256 upstream. Missed stanzas are asked for hundreds
++// at a time (offline_patch.go), and a full queue resets the connection.
++const handlerQueueSize = 2048
+ 
+ var sharedHTTPTransport = func() *http.Transport {
+ 	transport := http.DefaultTransport.(*http.Transport).Clone()
+@@ -1097,6 +1101,11 @@ func (cli *Client) enqueueNode(ctx context.Context, queue chan *waBinary.Node, n
+ func (cli *Client) handlerQueueLoop(evtCtx, connCtx context.Context, queue chan *waBinary.Node, closeWait chan struct{}) {
+ 	ticker := time.NewTicker(30 * time.Second)
+ 	ticker.Stop()
++	// WazzapClients patch: see offline_patch.go.
++	var pull offlinePull
++	stall := time.NewTimer(offlineStall)
++	stall.Stop()
++	defer stall.Stop()
+ 	cli.Log.Debugf("Starting handler queue loop")
+ 	defer func() {
+ 	Loop:
+@@ -1141,6 +1150,7 @@ Loop:
+ 				select {
+ 				case <-doneChan:
+ 					ticker.Stop()
++					cli.afterOfflineNode(connCtx, &pull, node, stall)
+ 					continue Loop
+ 				case <-connCtx.Done():
+ 					ticker.Stop()
+@@ -1153,6 +1163,14 @@ Loop:
+ 			}
+ 			cli.Log.Warnf("Continuing handling of %s in background as it's taking too long", node)
+ 			ticker.Stop()
++			cli.afterOfflineNode(connCtx, &pull, node, stall)
++		case <-stall.C:
++			if len(queue) > 0 {
++				stall.Reset(offlineStall)
++			} else if n := pull.stalled(); n > 0 {
++				cli.requestOfflineBatch(connCtx, n)
++				stall.Reset(offlineStall)
++			}
+ 		case <-connCtx.Done():
+ 			cli.Log.Debugf("Closing handler queue loop")
+ 			return
 diff --git a/message.go b/message.go
-index 3069e6d..b9ac023 100644
+index 89f55be..c61d747 100644
 --- a/message.go
 +++ b/message.go
-@@ -93,6 +93,15 @@ func (cli *Client) updateMessageContactNames(ctx context.Context, info *types.Me
+@@ -108,6 +108,15 @@ func (cli *Client) handleStatusMessage(ctx context.Context, node *waBinary.Node)
  }
  
  func (cli *Client) handleUnencryptedMessage(ctx context.Context, node *waBinary.Node) {
@@ -43,284 +102,6 @@ index 3069e6d..b9ac023 100644
  	info, err := cli.parseMessageInfo(node)
  	if err != nil {
  		cli.Log.Warnf("Failed to parse message: %v", err)
-diff --git a/send.go b/send.go
-index fb35eeb..72dce13 100644
---- a/send.go
-+++ b/send.go
-@@ -167,6 +167,14 @@ type SendRequestExtra struct {
- 	Meta *types.MsgMetaInfo
- 	// use this only if you know what you are doing
- 	AdditionalNodes *[]waBinary.Node
-+
-+	// WhatsUpClients patch: StatusRecipients, when sending to
-+	// status@broadcast, are the only people it goes to (with your own
-+	// devices), like WhatsApp's statusJidList, instead of the list the
-+	// server keeps, which knows neither close friends nor audiences of your
-+	// own: a status goes to the audience chosen on the phone, and a
-+	// reaction to someone's status to its poster alone.
-+	StatusRecipients []types.JID
- }
- 
- // SendMessage sends the given message.
-@@ -327,6 +335,9 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
- 				// Why is this set to PN?
- 				extraParams.addressingMode = types.AddressingModePN
- 			}
-+		} else if to == types.StatusBroadcastJID && len(req.StatusRecipients) > 0 {
-+			// WhatsUpClients patch: see SendRequestExtra.StatusRecipients.
-+			groupParticipants = append(slices.Clone(req.StatusRecipients), cli.getOwnID().ToNonAD())
- 		} else {
- 			groupParticipants, err = cli.getBroadcastListParticipants(ctx, to)
- 			if err != nil {
-@@ -334,6 +345,10 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
- 				return
- 			}
- 		}
-+		if to == types.StatusBroadcastJID {
-+			// WhatsUpClients patch: see statusLIDs.
-+			groupParticipants = cli.statusLIDs(ctx, groupParticipants)
-+		}
- 		resp.DebugTimings.GetParticipants = time.Since(start)
- 	} else if to.Server == types.HiddenUserServer {
- 		ownID = cli.getOwnLID()
-@@ -937,6 +952,10 @@ func getTypeFromMessage(msg *waE2E.Message) string {
- 		return getTypeFromMessage(msg.ViewOnceMessageV2Extension.Message)
- 	case msg.LottieStickerMessage != nil:
- 		return getTypeFromMessage(msg.LottieStickerMessage.Message)
-+	// WhatsUpClients patch: phones send a sticker with a sound as
-+	// type="media" with mediatype="sticker".
-+	case msg.GetAudioStickerMessage().GetMessage() != nil:
-+		return getTypeFromMessage(msg.AudioStickerMessage.Message)
- 	case msg.EphemeralMessage != nil:
- 		return getTypeFromMessage(msg.EphemeralMessage.Message)
- 	case msg.DocumentWithCaptionMessage != nil:
-@@ -969,6 +988,9 @@ func getMediaTypeFromMessage(msg *waE2E.Message) string {
- 		return getMediaTypeFromMessage(msg.ViewOnceMessageV2Extension.Message)
- 	case msg.LottieStickerMessage != nil:
- 		return getMediaTypeFromMessage(msg.LottieStickerMessage.Message)
-+	// WhatsUpClients patch: see getTypeFromMessage.
-+	case msg.GetAudioStickerMessage().GetMessage() != nil:
-+		return getMediaTypeFromMessage(msg.AudioStickerMessage.Message)
- 	case msg.EphemeralMessage != nil:
- 		return getMediaTypeFromMessage(msg.EphemeralMessage.Message)
- 	case msg.DocumentWithCaptionMessage != nil:
-@@ -1118,6 +1140,10 @@ func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
- 			if msg.ProtocolMessage.EditedMessage != nil {
- 				return types.EditAttributeMessageEdit
- 			}
-+		case waE2E.ProtocolMessage_MESSAGE_UNSCHEDULE:
-+			// WhatsUpClients patch: phones take a scheduled message back
-+			// with edit="7", like a delete for everyone.
-+			return types.EditAttributeSenderRevoke
- 		}
- 	case msg.ReactionMessage != nil && msg.ReactionMessage.GetText() == RemoveReactionText:
- 		return types.EditAttributeSenderRevoke
-diff --git a/status_patch.go b/status_patch.go
-new file mode 100644
-index 0000000..025ea64
---- /dev/null
-+++ b/status_patch.go
-@@ -0,0 +1,75 @@
-+package whatsmeow
-+
-+import (
-+	"context"
-+
-+	"github.com/polymorfa/hypermeow/types"
-+)
-+
-+// WhatsUpClients patch: statusLIDs turns the people a message to
-+// status@broadcast goes to, your own account among them, into LIDs. The
-+// server answers a list that mixes phone numbers and LIDs with error 400,
-+// and statuses are addressed by LID now: a like, to its poster's LID and
-+// your own phone number, never went. The LIDs come from the store, the
-+// missing ones from the server; someone who has none is left out. An
-+// account without a LID of its own keeps the list as it is.
-+func (cli *Client) statusLIDs(ctx context.Context, list []types.JID) []types.JID {
-+	ownLID := cli.getOwnLID().ToNonAD()
-+	if ownLID.IsEmpty() {
-+		return list
-+	}
-+	ownPN := cli.getOwnID().ToNonAD()
-+	var pns []types.JID
-+	for _, jid := range list {
-+		if jid.Server == types.DefaultUserServer && jid.User != ownPN.User {
-+			pns = append(pns, jid.ToNonAD())
-+		}
-+	}
-+	lids := map[types.JID]types.JID{}
-+	if len(pns) > 0 {
-+		known, err := cli.Store.LIDs.GetManyLIDsForPNs(ctx, pns)
-+		if err != nil {
-+			cli.Log.Warnf("Failed to get LIDs of status recipients: %v", err)
-+		}
-+		var missing []types.JID
-+		for _, pn := range pns {
-+			if lid := known[pn]; !lid.IsEmpty() {
-+				lids[pn] = lid.ToNonAD()
-+			} else {
-+				missing = append(missing, pn)
-+			}
-+		}
-+		if len(missing) > 0 {
-+			info, err := cli.GetUserInfo(ctx, missing)
-+			if err != nil {
-+				cli.Log.Warnf("Failed to ask for LIDs of %d status recipients: %v", len(missing), err)
-+			}
-+			for _, pn := range missing {
-+				if lid := info[pn].LID.ToNonAD(); !lid.IsEmpty() {
-+					lids[pn] = lid
-+				}
-+			}
-+		}
-+	}
-+	out := make([]types.JID, 0, len(list)+1)
-+	seen := map[types.JID]bool{ownLID: true}
-+	for _, jid := range list {
-+		jid = jid.ToNonAD()
-+		switch {
-+		case jid.User == ownPN.User && jid.Server == types.DefaultUserServer:
-+			continue // added below, as a LID
-+		case jid.Server == types.DefaultUserServer:
-+			lid, ok := lids[jid]
-+			if !ok {
-+				cli.Log.Warnf("Leaving %s out of a status send: no LID", jid)
-+				continue
-+			}
-+			jid = lid
-+		}
-+		if !seen[jid] {
-+			seen[jid] = true
-+			out = append(out, jid)
-+		}
-+	}
-+	return append(out, ownLID)
-+}
-diff --git a/status_patch_test.go b/status_patch_test.go
-new file mode 100644
-index 0000000..32a1983
---- /dev/null
-+++ b/status_patch_test.go
-@@ -0,0 +1,60 @@
-+package whatsmeow
-+
-+import (
-+	"testing"
-+
-+	waBinary "github.com/polymorfa/hypermeow/binary"
-+	"github.com/polymorfa/hypermeow/store"
-+	"github.com/polymorfa/hypermeow/types"
-+	"github.com/polymorfa/hypermeow/types/events"
-+	waLog "github.com/polymorfa/hypermeow/util/log"
-+)
-+
-+// WhatsUpClients patch: a <status> stanza with <enc> nodes (how WhatsApp
-+// delivers status updates since November 2026) goes to decryption, not
-+// straight to an ack.
-+func TestEncryptedStatusStanzaIsDecrypted(t *testing.T) {
-+	me := types.NewJID("628000000001", types.DefaultUserServer)
-+	me.Device = 5
-+	cli := NewClient(&store.Device{ID: &me, LID: types.NewJID("100000000001", types.HiddenUserServer)}, waLog.Noop)
-+	cli.DisabledFeatures.Signal = true // hands the stanza out undecrypted instead
-+	var got *events.UndecryptedMessage
-+	cli.AddEventHandler(func(evt any) {
-+		if e, ok := evt.(*events.UndecryptedMessage); ok {
-+			got = e
-+		}
-+	})
-+	poster := types.NewJID("52416300998887", types.HiddenUserServer)
-+	node := &waBinary.Node{Tag: "status", Attrs: waBinary.Attrs{
-+		"from":        types.StatusBroadcastJID,
-+		"id":          "A5B5650DBD9398A7C84ECCFA9FFB35A2",
-+		"participant": poster,
-+		"notify":      "Vivy",
-+		"t":           "1794101501",
-+		"type":        "text",
-+	}, Content: []waBinary.Node{
-+		{Tag: "enc", Attrs: waBinary.Attrs{"type": "pkmsg", "v": "2"}, Content: []byte{1}},
-+		{Tag: "enc", Attrs: waBinary.Attrs{"type": "skmsg", "v": "2"}, Content: []byte{2}},
-+	}}
-+	cli.handleNode(t.Context(), node)
-+	if got == nil {
-+		t.Fatal("encrypted <status> stanza was dropped")
-+	}
-+	if got.Info.Chat != types.StatusBroadcastJID || got.Info.Sender != poster || got.Info.ID != "A5B5650DBD9398A7C84ECCFA9FFB35A2" {
-+		t.Errorf("wrong info: chat %s, sender %s, id %s", got.Info.Chat, got.Info.Sender, got.Info.ID)
-+	}
-+}
-+
-+// WhatsUpClients patch: a status goes to LIDs alone, your own included;
-+// the server refuses a list that mixes them with phone numbers.
-+func TestStatusRecipientsAreLIDs(t *testing.T) {
-+	me := types.NewJID("628000000001", types.DefaultUserServer)
-+	me.Device = 5
-+	ownLID := types.NewJID("100000000001", types.HiddenUserServer)
-+	cli := NewClient(&store.Device{ID: &me, LID: ownLID}, waLog.Noop)
-+	poster := types.NewJID("52416300998887", types.HiddenUserServer)
-+	got := cli.statusLIDs(t.Context(), []types.JID{poster, me.ToNonAD(), poster})
-+	if len(got) != 2 || got[0] != poster || got[1] != ownLID {
-+		t.Errorf("recipients %v, want %v and %v", got, poster, ownLID)
-+	}
-+}
-diff --git a/client.go b/client.go
-index 7630e47..31dcb89 100644
---- a/client.go
-+++ b/client.go
-@@ -103,6 +103,8 @@ type Client struct {
- 	socketLock       sync.RWMutex
- 	socketWait       chan struct{}
- 	handlerQueueWait chan struct{}
-+	// WazzapClients patch: tests set it to see the batches asked for.
-+	offlineBatchSent func(n int)
- 
- 	isLoggedIn            atomic.Bool
- 	paired                atomic.Bool
-@@ -353,7 +355,9 @@ type SocketConfig struct {
- 	RaceURLs []string
- }
- 
--const handlerQueueSize = 256
-+// WazzapClients patch: 256 upstream. Missed stanzas are asked for hundreds
-+// at a time (offline_patch.go), and a full queue resets the connection.
-+const handlerQueueSize = 2048
- 
- var sharedHTTPTransport = func() *http.Transport {
- 	transport := http.DefaultTransport.(*http.Transport).Clone()
-@@ -1089,6 +1093,11 @@ func (cli *Client) enqueueNode(ctx context.Context, queue chan *waBinary.Node, n
- func (cli *Client) handlerQueueLoop(evtCtx, connCtx context.Context, queue chan *waBinary.Node, closeWait chan struct{}) {
- 	ticker := time.NewTicker(30 * time.Second)
- 	ticker.Stop()
-+	// WazzapClients patch: see offline_patch.go.
-+	var pull offlinePull
-+	stall := time.NewTimer(offlineStall)
-+	stall.Stop()
-+	defer stall.Stop()
- 	cli.Log.Debugf("Starting handler queue loop")
- 	defer func() {
- 	Loop:
-@@ -1133,6 +1142,7 @@ Loop:
- 				select {
- 				case <-doneChan:
- 					ticker.Stop()
-+					cli.afterOfflineNode(connCtx, &pull, node, stall)
- 					continue Loop
- 				case <-connCtx.Done():
- 					ticker.Stop()
-@@ -1145,6 +1155,14 @@ Loop:
- 			}
- 			cli.Log.Warnf("Continuing handling of %s in background as it's taking too long", node)
- 			ticker.Stop()
-+			cli.afterOfflineNode(connCtx, &pull, node, stall)
-+		case <-stall.C:
-+			if len(queue) > 0 {
-+				stall.Reset(offlineStall)
-+			} else if n := pull.stalled(); n > 0 {
-+				cli.requestOfflineBatch(connCtx, n)
-+				stall.Reset(offlineStall)
-+			}
- 		case <-connCtx.Done():
- 			cli.Log.Debugf("Closing handler queue loop")
- 			return
 diff --git a/offline_patch.go b/offline_patch.go
 new file mode 100644
 index 0000000..708ddf9
@@ -635,5 +416,224 @@ index 0000000..2081444
 +	<-closed
 +	if len(asked) != 0 {
 +		t.Errorf("asked for %d more", <-asked)
++	}
++}
+diff --git a/send.go b/send.go
+index 16aa315..21c7191 100644
+--- a/send.go
++++ b/send.go
+@@ -174,6 +174,14 @@ type SendRequestExtra struct {
+ 	// use this only if you know what you are doing
+ 	AdditionalNodes *[]waBinary.Node
+ 
++	// WhatsUpClients patch: StatusRecipients, when sending to
++	// status@broadcast, are the only people it goes to (with your own
++	// devices), like WhatsApp's statusJidList, instead of the list the
++	// server keeps, which knows neither close friends nor audiences of your
++	// own: a status goes to the audience chosen on the phone, and a
++	// reaction to someone's status to its poster alone.
++	StatusRecipients []types.JID
++
+ 	CheckPermissions bool
+ }
+ 
+@@ -355,6 +363,9 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
+ 				// Why is this set to PN?
+ 				extraParams.addressingMode = types.AddressingModePN
+ 			}
++		} else if to == types.StatusBroadcastJID && len(req.StatusRecipients) > 0 {
++			// WhatsUpClients patch: see SendRequestExtra.StatusRecipients.
++			groupParticipants = append(slices.Clone(req.StatusRecipients), cli.getOwnID().ToNonAD())
+ 		} else {
+ 			groupParticipants, err = cli.getBroadcastListParticipants(ctx, to)
+ 			if err != nil {
+@@ -362,6 +373,10 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
+ 				return
+ 			}
+ 		}
++		if to == types.StatusBroadcastJID {
++			// WhatsUpClients patch: see statusLIDs.
++			groupParticipants = cli.statusLIDs(ctx, groupParticipants)
++		}
+ 		resp.DebugTimings.GetParticipants = time.Since(start)
+ 	} else if to.Server == types.HiddenUserServer {
+ 		ownID = cli.getOwnLID()
+@@ -978,6 +993,10 @@ func getTypeFromMessage(msg *waE2E.Message) string {
+ 		return getTypeFromMessage(msg.ViewOnceMessageV2Extension.Message)
+ 	case msg.LottieStickerMessage != nil:
+ 		return getTypeFromMessage(msg.LottieStickerMessage.Message)
++	// WhatsUpClients patch: phones send a sticker with a sound as
++	// type="media" with mediatype="sticker".
++	case msg.GetAudioStickerMessage().GetMessage() != nil:
++		return getTypeFromMessage(msg.AudioStickerMessage.Message)
+ 	case msg.EphemeralMessage != nil:
+ 		return getTypeFromMessage(msg.EphemeralMessage.Message)
+ 	case msg.DocumentWithCaptionMessage != nil:
+@@ -1010,6 +1029,9 @@ func getMediaTypeFromMessage(msg *waE2E.Message) string {
+ 		return getMediaTypeFromMessage(msg.ViewOnceMessageV2Extension.Message)
+ 	case msg.LottieStickerMessage != nil:
+ 		return getMediaTypeFromMessage(msg.LottieStickerMessage.Message)
++	// WhatsUpClients patch: see getTypeFromMessage.
++	case msg.GetAudioStickerMessage().GetMessage() != nil:
++		return getMediaTypeFromMessage(msg.AudioStickerMessage.Message)
+ 	case msg.EphemeralMessage != nil:
+ 		return getMediaTypeFromMessage(msg.EphemeralMessage.Message)
+ 	case msg.DocumentWithCaptionMessage != nil:
+@@ -1171,6 +1193,10 @@ func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
+ 			if msg.ProtocolMessage.EditedMessage != nil {
+ 				return types.EditAttributeMessageEdit
+ 			}
++		case waE2E.ProtocolMessage_MESSAGE_UNSCHEDULE:
++			// WhatsUpClients patch: phones take a scheduled message back
++			// with edit="7", like a delete for everyone.
++			return types.EditAttributeSenderRevoke
+ 		}
+ 	case msg.ReactionMessage != nil && msg.ReactionMessage.GetText() == RemoveReactionText:
+ 		return types.EditAttributeSenderRevoke
+diff --git a/status_patch.go b/status_patch.go
+new file mode 100644
+index 0000000..d33a825
+--- /dev/null
++++ b/status_patch.go
+@@ -0,0 +1,75 @@
++package whatsmeow
++
++import (
++	"context"
++
++	"github.com/polymorfa/hypermeow/types"
++)
++
++// WhatsUpClients patch: statusLIDs turns the people a message to
++// status@broadcast goes to, your own account among them, into LIDs. The
++// server answers a list that mixes phone numbers and LIDs with error 400,
++// and statuses are addressed by LID now: a like, to its poster's LID and
++// your own phone number, never went. The LIDs come from the store, the
++// missing ones from the server; someone who has none is left out. An
++// account without a LID of its own keeps the list as it is.
++func (cli *Client) statusLIDs(ctx context.Context, list []types.JID) []types.JID {
++	ownLID := cli.getOwnLID().ToNonAD()
++	if ownLID.IsEmpty() {
++		return list
++	}
++	ownPN := cli.getOwnID().ToNonAD()
++	var pns []types.JID
++	for _, jid := range list {
++		if jid.Server == types.DefaultUserServer && jid.User != ownPN.User {
++			pns = append(pns, jid.ToNonAD())
++		}
++	}
++	lids := map[types.JID]types.JID{}
++	if len(pns) > 0 {
++		known, err := cli.Store.LIDs.GetManyLIDsForPNs(ctx, pns)
++		if err != nil {
++			cli.Log.Warnf("Failed to get LIDs of status recipients: %v", err)
++		}
++		var missing []types.JID
++		for _, pn := range pns {
++			if lid := known[pn]; !lid.IsEmpty() {
++				lids[pn] = lid.ToNonAD()
++			} else {
++				missing = append(missing, pn)
++			}
++		}
++		if len(missing) > 0 {
++			info, err := cli.GetUserInfo(ctx, missing)
++			if err != nil {
++				cli.Log.Warnf("Failed to ask for LIDs of %d status recipients: %v", len(missing), err)
++			}
++			for _, pn := range missing {
++				if lid := info[pn].LID.ToNonAD(); !lid.IsEmpty() {
++					lids[pn] = lid
++				}
++			}
++		}
++	}
++	out := make([]types.JID, 0, len(list)+1)
++	seen := map[types.JID]bool{ownLID: true}
++	for _, jid := range list {
++		jid = jid.ToNonAD()
++		switch {
++		case jid.User == ownPN.User && jid.Server == types.DefaultUserServer:
++			continue // added below, as a LID
++		case jid.Server == types.DefaultUserServer:
++			lid, ok := lids[jid]
++			if !ok {
++				cli.Log.Warnf("Leaving %s out of a status send: no LID", jid)
++				continue
++			}
++			jid = lid
++		}
++		if !seen[jid] {
++			seen[jid] = true
++			out = append(out, jid)
++		}
++	}
++	return append(out, ownLID)
++}
+diff --git a/status_patch_test.go b/status_patch_test.go
+new file mode 100644
+index 0000000..a822147
+--- /dev/null
++++ b/status_patch_test.go
+@@ -0,0 +1,60 @@
++package whatsmeow
++
++import (
++	"testing"
++
++	waBinary "github.com/polymorfa/hypermeow/binary"
++	"github.com/polymorfa/hypermeow/store"
++	"github.com/polymorfa/hypermeow/types"
++	"github.com/polymorfa/hypermeow/types/events"
++	waLog "github.com/polymorfa/hypermeow/util/log"
++)
++
++// WhatsUpClients patch: a <status> stanza with <enc> nodes (how WhatsApp
++// delivers status updates since November 2026) goes to decryption, not
++// straight to an ack.
++func TestEncryptedStatusStanzaIsDecrypted(t *testing.T) {
++	me := types.NewJID("628000000001", types.DefaultUserServer)
++	me.Device = 5
++	cli := NewClient(&store.Device{ID: &me, LID: types.NewJID("100000000001", types.HiddenUserServer)}, waLog.Noop)
++	cli.DisabledFeatures.Signal = true // hands the stanza out undecrypted instead
++	var got *events.UndecryptedMessage
++	cli.AddEventHandler(func(evt any) {
++		if e, ok := evt.(*events.UndecryptedMessage); ok {
++			got = e
++		}
++	})
++	poster := types.NewJID("52416300998887", types.HiddenUserServer)
++	node := &waBinary.Node{Tag: "status", Attrs: waBinary.Attrs{
++		"from":        types.StatusBroadcastJID,
++		"id":          "A5B5650DBD9398A7C84ECCFA9FFB35A2",
++		"participant": poster,
++		"notify":      "Vivy",
++		"t":           "1794101501",
++		"type":        "text",
++	}, Content: []waBinary.Node{
++		{Tag: "enc", Attrs: waBinary.Attrs{"type": "pkmsg", "v": "2"}, Content: []byte{1}},
++		{Tag: "enc", Attrs: waBinary.Attrs{"type": "skmsg", "v": "2"}, Content: []byte{2}},
++	}}
++	cli.handleNode(t.Context(), node)
++	if got == nil {
++		t.Fatal("encrypted <status> stanza was dropped")
++	}
++	if got.Info.Chat != types.StatusBroadcastJID || got.Info.Sender != poster || got.Info.ID != "A5B5650DBD9398A7C84ECCFA9FFB35A2" {
++		t.Errorf("wrong info: chat %s, sender %s, id %s", got.Info.Chat, got.Info.Sender, got.Info.ID)
++	}
++}
++
++// WhatsUpClients patch: a status goes to LIDs alone, your own included;
++// the server refuses a list that mixes them with phone numbers.
++func TestStatusRecipientsAreLIDs(t *testing.T) {
++	me := types.NewJID("628000000001", types.DefaultUserServer)
++	me.Device = 5
++	ownLID := types.NewJID("100000000001", types.HiddenUserServer)
++	cli := NewClient(&store.Device{ID: &me, LID: ownLID}, waLog.Noop)
++	poster := types.NewJID("52416300998887", types.HiddenUserServer)
++	got := cli.statusLIDs(t.Context(), []types.JID{poster, me.ToNonAD(), poster})
++	if len(got) != 2 || got[0] != poster || got[1] != ownLID {
++		t.Errorf("recipients %v, want %v and %v", got, poster, ownLID)
 +	}
 +}

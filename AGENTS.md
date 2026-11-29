@@ -286,10 +286,10 @@ Gotchas already found in the pinned version (v0.10.x):
   stored under `meVoter`, since they come from your phone number or your LID.
 - A group's delivery receipts mostly come grouped: a `<receipt>` without a participant,
   holding `<participants message_id="…">` with a `<user jid t type="delivery|read|inactive"/>`
-  each. hypermeow reads the ID from a `key` attribute and gives every user the receipt's
-  own type, so Message info missed most of a group. `groupedReceipts`
-  (`internal/wa/receipts.go`), the client's `RawNodeHandler`, reads them itself and passes
-  the node on without its users, which hypermeow still acks. It hands the work to
+  each. hypermeow reads them itself now, but one event per user opened a transaction for
+  each in a big group. `groupedReceipts` (`internal/wa/receipts.go`), the client's
+  `RawNodeHandler`, reads them itself, queues them for one transaction (up to 64), and
+  passes the node on without its users, which hypermeow still acks. It hands the work to
   `goWork` (a goroutine `Close` waits for), since the handler runs on hypermeow's
   dispatch goroutine.
 - WhatsApp sends view once media only to the phone. Linked devices get a stanza with
