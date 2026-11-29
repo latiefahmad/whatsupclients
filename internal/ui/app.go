@@ -737,6 +737,7 @@ func (u *UI) layoutWindow(gtx C) D {
 	defer u.images.endFrame()
 	defer u.emojiImgs.endFrame()
 	defer u.players.endFrame()
+	defer u.endStickerSound()
 	defer u.anims.endFrame()
 	defer u.follows.endFrame()
 	defer u.endFrameClicks()
@@ -1566,7 +1567,7 @@ func (u *UI) applyReceipt(e model.ReceiptEvent) {
 // ShowOverlay opens a menu, picker or dialog for screenshots: "chatmenu",
 // "mute", "lists", "msgmenu", "reactbar" (a hovered message's React button's), "stickermenu" (a received sticker's), "report" (Report's question for the last message received), "emoji", "sticker", "viewer", "forward", "reply", "replyphoto" (a reply to a photo), "linkpreview" (a link's preview
 // over the composer), "delete", "select", "edit" (your last message in the composer to edit), "edits" (an edited message's Edit history), "listpick" (a bot's list of choices: -ochat shop), "msginfo" (your last message's Message info), "votes" (the
-// first poll's or event's votes), "reactions" (who reacted to the first message with reactions), "transfers" (files uploading and downloading, at the end of the chat), "stickerreact" (sticker reactions on the chat's last messages), "stickerring" (more of them, around the bubbles), "stickerreactors" (who gave them), "reactpicker" (the reaction picker), "attach", "poll", "contacts", "invite" (a demo group's invite link), "tray", "search" (the search panel, with
+// first poll's or event's votes), "reactions" (who reacted to the first message with reactions), "transfers" (files uploading and downloading, at the end of the chat), "stickerreact" (sticker reactions on the chat's last messages), "stickerring" (more of them, around the bubbles), "stickerreactors" (who gave them), "stickersound" (stickers with a sound) and "soundpicker" (the picker with some), "reactpicker" (the reaction picker), "attach", "poll", "contacts", "invite" (a demo group's invite link), "tray", "search" (the search panel, with
 // $WHATSUP_DEMO_SEARCH typed in), "membersearch"; the chat list's search "listsearch" (also
 // $WHATSUP_DEMO_SEARCH), its first list's chip "listchip" and the New list dialog "newlist"; on the Status page "statusadd",
 // "statusmenu", "statusprivacy", "statustext" and "statussend"; the zoom's "zoombubble" and
@@ -1835,6 +1836,27 @@ func (u *UI) ShowOverlay(name string, x, y int) {
 			d.DemoTransfers(u.selected.ID)
 			u.applyEvents()
 			u.scrollMessages(layout.Position{})
+		}
+	case "stickersound", "soundpicker":
+		// Stickers with a sound, at the chat's end, and in the picker.
+		raw := u.backend
+		if u.auto != nil {
+			raw = u.auto.Backend // the demo's, under the wrapper
+		}
+		if d, ok := raw.(interface{ DemoSoundStickers(string) }); ok && u.selected != nil {
+			d.DemoSoundStickers(u.selected.ID)
+			u.applyEvents()
+			u.scrollMessages(layout.Position{})
+		}
+		if name == "soundpicker" {
+			u.picker.stickersOK[model.StickersRecent] = true
+			for _, m := range u.msgs[max(0, len(u.msgs)-2):] {
+				silent := *m
+				silent.Sound = false
+				u.picker.stickers[model.StickersRecent] = append(u.picker.stickers[model.StickersRecent], m, &silent)
+			}
+			u.picker.composerTab = tabSticker
+			u.openPicker(pickComposer, nil)
 		}
 	case "stickerreact", "stickerreactors", "stickerring":
 		// Sticker reactions on the chat's last messages, and who gave them.

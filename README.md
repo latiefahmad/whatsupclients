@@ -128,7 +128,7 @@ without opening a single menu.
 | `/link` | Shows the group's invite link |
 | `/lockdown on\|off` | Admins only, or everyone again |
 | `/description <text>` | Changes the group description |
-| `/sticker top#bottom` | Turns a photo into a sticker, meme text included |
+| `/sticker [include-audio] top#bottom` | Turns a photo into a sticker, meme text included. A video, GIF or animated sticker becomes an animated sticker (its first 6 seconds, at the best frame rate and quality that fit in 1 MB), silent unless `include-audio` comes first, if [ffmpeg](https://ffmpeg.org) is installed |
 | `/purge <count>` | Deletes your last messages for everyone |
 | `/raffle <winners>` | Draws group members at random and announces them |
 | `/calc <sum>` | `12 x 4500`, `15k x 3`, `15% x 80000` |
@@ -229,7 +229,7 @@ internal/ui/        the Gio interface, from the chat list to the composer
 internal/wa/        hypermeow backend and the SQLite message store
 internal/command/   slash commands
 internal/auto/      AFK replies
-internal/sticker/   makes stickers, with its own lossless WebP encoder
+internal/sticker/   makes stickers, with its own lossless WebP encoder (animated ones with ffmpeg)
 internal/video/     video and audio through the OS's decoders
 internal/notify/    system notifications
 internal/desktop/   tray, start at login, single instance

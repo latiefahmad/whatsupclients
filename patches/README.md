@@ -3,8 +3,8 @@
 `typesetting.patch` patches go-text (`github.com/go-text/typesetting`, Gio's
 text library) to use far less memory for fonts, and `hypermeow.patch` patches
 hypermeow (`github.com/polymorfa/hypermeow`) so it decrypts status updates,
-can send to some of status@broadcast, can take scheduled messages back and asks
-for missed messages in batches.
+can send to some of status@broadcast, can take scheduled messages back, asks
+for missed messages in batches and sends stickers with a sound as stickers.
 `go.mod` replaces the modules with `third_party/typesetting` and
 `third_party/hypermeow`, which `apply.sh` builds from the Go module cache and
 which are not checked in:
@@ -40,6 +40,9 @@ What `hypermeow.patch` does (marked `WhatsUpClients patch`):
 - `send.go`: a `MESSAGE_UNSCHEDULE` protocol message (taking a scheduled
   message back) goes with `edit="7"`, as phones send it. hypermeow sent it
   with no edit attribute.
+- `send.go`: a sticker with a sound (`audioStickerMessage`) goes as
+  `type="media"` with `mediatype="sticker"`, as phones send it. hypermeow sent
+  it as `type="text"`. `audiosticker_patch_test.go` checks it.
 - `offline_patch.go`, `client.go`: missed stanzas are asked for in batches
   (`<ib><offline_batch count="200"/></ib>`). The login says pull mode, but
   nothing asked, and the server sent about 20 messages a second (10,000 of them

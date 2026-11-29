@@ -63,6 +63,7 @@ var (
 	icCallLine      = icon.Call
 	icVideoLine     = icon.Videocam
 	icVolume        = icon.VolumeUp
+	icVolumeOff     = icon.VolumeOff
 	icStorage       = icon.DataUsage
 	icPersonAdd     = icon.PersonAdd
 	icPersonAddFill = icon.PersonAddFill
@@ -125,6 +126,7 @@ var (
 	icPauseFill     = icon.PauseFill
 	icVolumeFill    = icon.VolumeUpFill
 	icVolumeOffFill = icon.VolumeOffFill
+	icSoundBars     = icon.SoundBars
 
 	// Settings > Performance.
 	icSpeed  = icon.Speed

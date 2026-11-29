@@ -272,7 +272,8 @@ func TestExtrasOffByDefault(t *testing.T) {
 func TestSlashStickerHint(t *testing.T) {
 	st := newSlashTest(t, "citra")
 	for _, c := range []struct{ text, hint string }{
-		{"/sticker ", "[top] #[bottom]"},
+		{"/sticker ", "[include audio] [top] #[bottom]"},
+		{"/sticker include-audio ", "[top] #[bottom]"},
 		{"/sticker when it works", "#[bottom]"},
 		{"/sticker when it works#", ""},
 	} {

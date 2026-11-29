@@ -597,8 +597,9 @@ func (h slashHost) Confirm(title, body, action string, danger bool, run func()) 
 
 func (h slashHost) PickImage(done func(path string)) {
 	h.u.slashDo(func() func() {
-		paths, err := filepick.Open("Choose a picture for the sticker", false,
-			filepick.Filter{Name: "Pictures", Exts: []string{"jpg", "jpeg", "png", "webp", "gif"}})
+		paths, err := filepick.Open("Choose a picture or video for the sticker", false,
+			filepick.Filter{Name: "Pictures and videos", Exts: []string{"jpg", "jpeg", "png", "webp", "gif",
+				"mp4", "mov", "m4v", "webm", "mkv", "avi"}})
 		path := ""
 		if err == nil && len(paths) > 0 {
 			path = paths[0]
@@ -652,9 +653,16 @@ func (u *UI) slashHint(sp *slashPick) string {
 	if sp.previewOK && len(in.Missing()) == 0 {
 		return " " + sp.preview // apart from the text it works out
 	}
+	// An option left out before one that has a value can't follow it.
+	typed := -1
+	for i, vs := range in.Values {
+		if len(vs) > 0 {
+			typed = i
+		}
+	}
 	var parts []string
 	for i, o := range in.Cmd.Options {
-		if len(in.Values) > i && len(in.Values[i]) > 0 {
+		if i < typed || len(in.Values) > i && len(in.Values[i]) > 0 {
 			continue
 		}
 		p := o.Name

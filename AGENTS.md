@@ -122,6 +122,14 @@ Gotchas already found in the pinned version (v0.10.x):
   a 12 MP photo to a screen). Downscale with `photo.Shrink` (`internal/photo`). Go's JPEG decoder
   keeps all of a progressive JPEG's coefficients (~7.5 bytes/pixel), so big pictures
   decode one at a time (`acquireDecode`).
+- Animated stickers (`/sticker` of a video, GIF or animated WebP) are encoded by the
+  system's ffmpeg, found on PATH and never bundled: lossy VP8, all that fits an
+  animation in WhatsApp's 1 MB, needs libwebp (cgo). ffmpeg decodes videos and GIFs
+  as PAM frames, which carry their size (ffmpeg turns phone videos upright); animated
+  WebP is decoded here, since ffmpeg before 8.0 can't. Text is drawn on every frame in
+  Go. The first 6 seconds get 90 frames, at most 30 a second, composed once into a
+  temporary file that ffmpeg encodes at the best quality under 1 MB (`search`). Its
+  `-compression_level 6` took 14 times as long as 4 for 2% less.
 - `golang.org/x/image/webp` can't read animated WebP. Animated stickers go through
   `internal/webpanim`; `stickerFrame` (`player.go`) plays the ones on screen.
   GIFs are MP4s: `gifFrame` (`gifplayer.go`) plays the ones on screen in their bubbles,
@@ -446,6 +454,20 @@ Gotchas already found in the pinned version (v0.10.x):
   WhatsApp shows none in a channel, in a community's announcements or on a sticker message
   (`takesStickers`), and its phones can't give one yet, so the reaction picker's Sticker tab is
   an extra feature (`prefStickerReact`).
+- A sticker with a sound (`Message.Sound`) is a `stickerMessage` whose `audio` is an
+  `audioMessage` (Opus in OGG, with a file, key and link of its own), inside an
+  `audioStickerMessage` envelope; phones send it as `type="media"`, `mediatype="sticker"`,
+  which hypermeow's patch does. A stored sticker's blob is the `stickerMessage` with its
+  audio, so the recent and favourite ones keep theirs: whatever sends or quotes one puts it
+  back in the envelope (`wrapSound`, `internal/wa/audiosticker.go`). A sticker reaction goes
+  with its sound too, the association outside the envelope (phones show it as one), and
+  plays none here; channels take it without the sound. In the picker and on reactions a
+  badge with bars marks one (`soundMark`), as on phones. No sync names a sticker's sound (a
+  favourite of your own comes back as an app state action without it), so `putSticker` keeps
+  the one it knows, and `soundsFromChats` finds a phone-made favourite's in its message. It
+  shows a speaker in its corner and plays through the voice messages' player, once per
+  click, the animation starting over with it (`internal/ui/audiosticker.go`).
+  `/sticker include-audio` makes one (`internal/sticker/sound.go`).
 - GitHub's API gives 60 requests an hour to an address without a login, shared by
   everyone behind it (a carrier's NAT used them all within 20 minutes of each reset).
   When it answers 403 or 429, `update.Check` reads the latest release from github.com's
@@ -537,7 +559,8 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    is idle in resting.go; the "N unread messages" divider a chat
                    opens at in unread.go; sticker reactions (a row of stickers along
                    the bubble's bottom edge, the reaction picker's Sticker tab, and their rows in who reacted)
-                   in stickerreact.go; the ⌄ button that goes back to the newest message
+                   in stickerreact.go; stickers with a sound (their speaker button) in audiosticker.go;
+                   the ⌄ button that goes back to the newest message
                    (with the unread count) and the day pinned at the top while a chat
                    scrolls in scrolldown.go; system messages ("Alice added Bob", missed
                    calls: grey chips down the middle) in system.go; group invite links (the dialog that joins
@@ -598,13 +621,16 @@ internal/auto/     AFK replies (/afk), and the /schedule jobs earlier versions q
                    (/ghost) it refuses your own sends and schedules, but not its own
 internal/sticker/  turns a picture into a 512x512 sticker, with meme text in the embedded Anton
                    font (OFL), and its own lossless WebP (VP8L) encoder: x/image only decodes
-                   WebP, and libwebp needs cgo or, translated to Go, adds megabytes
+                   WebP, and libwebp needs cgo or, translated to Go, adds megabytes. Videos,
+                   GIFs and animated WebP become animated stickers through the system's
+                   ffmpeg (anim.go), when there is one, and so does a sticker's sound (sound.go)
 internal/wa/       hypermeow backend: pairing, events, SQLite message store, name resolution;
                    what a stored message shows, read from its payload (raw_payload, which
                    /catch shows, and edit_payload), in payload.go;
                    albums (an albumMessage, then each picture pointing back to it) in album.go;
                    sticker reactions (sticker messages filed under the message they react
-                   to, wz_sticker_reacts) in stickerreact.go;
+                   to, wz_sticker_reacts) in stickerreact.go; stickers with a sound
+                   (audioStickerMessage) in audiosticker.go;
                    Meta AI's answers (richResponseMessage, forwarded ones too) and the keys
                    of their formulas' pictures in richresponse.go;
                    polls, locations, contact cards and events (cards in bubbles) and the
@@ -824,7 +850,7 @@ go run ./cmd/screenshot -compare info.png -crop 0,0,795,1597 -win 2560,1600 -rig
     -scale 1.5616 -view info -infoscroll 7 -infooffset 40
 # Render one overlay with demo data (menu, accounts, loginaccounts, slash, slashkick, slashcalc, slashrun, scheduled (scheduled messages and the AFK bar), sendmenu (the send button's menu: -at 1858,1078 with -ochat work), schedule (Schedule message), ghost (/ghost; open a
 #                     group: -ochat work), chatmenu, mute, lists, msgmenu, stickermenu, emoji, sticker, viewer, forward, forwardpick, reply, replyphoto, linkpreview, invite, groupedit (a group's info being edited: -ochat fams, groupname/groupdesc/groupphoto), picview, linkbar (the WhatsApp links bar), channellink,
-# delete, select, edit, edits, reactions (who reacted: -ochat work), transfers (files uploading and downloading: -ochat ibuk -h 2400), stickerreact (sticker reactions on the chat's last messages), stickerring (20 of them around a bubble), stickerreactors (who gave them), reactpicker (the reaction picker, with its Sticker tab), statusviews (your status's Viewed by sheet), statusmention and statusmentioned (a status mention's card, and the status it opens: -ochat work), mention, mentioned, shortcode (the :emoji: picker), votes (a poll's or event's votes: -ochat design or fams), search (WHATSUP_DEMO_SEARCH=<query>), membersearch, listsearch (the chat list's search, the same variable), listchip, newlist, listpick (a bot's list of choices: -ochat shop), reactbar (a hovered message's React button's), report (Report's question for the last message received), selectchats, applock (setting it up), applockon, lockscreen, afklist (the AFK list settings), zoombubble, zoommenu, privacy (also
+# delete, select, edit, edits, reactions (who reacted: -ochat work), transfers (files uploading and downloading: -ochat ibuk -h 2400), stickerreact (sticker reactions on the chat's last messages), stickerring (20 of them around a bubble), stickerreactors (who gave them), stickersound (stickers with a sound, and reactions: -ochat work), soundpicker (the picker with some), reactpicker (the reaction picker, with its Sticker tab), statusviews (your status's Viewed by sheet), statusmention and statusmentioned (a status mention's card, and the status it opens: -ochat work), mention, mentioned, shortcode (the :emoji: picker), votes (a poll's or event's votes: -ochat design or fams), search (WHATSUP_DEMO_SEARCH=<query>), membersearch, listsearch (the chat list's search, the same variable), listchip, newlist, listpick (a bot's list of choices: -ochat shop), reactbar (a hovered message's React button's), report (Report's question for the last message received), selectchats, applock (setting it up), applockon, lockscreen, afklist (the AFK list settings), zoombubble, zoommenu, privacy (also
 # privacystatus, privacycommunities), pack and packtab (a sticker pack's dialog, and the picker with the chat's packs added: -ochat ririiiin), mypacks and mypacksdrag (Your stickers with them, and its first pack dragged); the Media panel:
 # gallery, gallerydocs, gallerylinks, galleryselect, chatgallery, starredall (the ⋮ menu's Starred messages); the open chat's convmenu, timer, theme,
 # encryption, addmember, invitelink, left (a group you left: -ochat fams), and its info pages perms, starred, changes;

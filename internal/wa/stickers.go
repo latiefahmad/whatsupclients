@@ -62,16 +62,21 @@ func unixSeconds(ts int64) int64 {
 // and/or favourite (fav > 0). Zero leaves that mark as it was.
 // A stored media message whose link expires later than the new one's is
 // kept: syncs repeat old links, while stickerFromChats stores fresh ones.
+// What the sync can't say (that it's animated, and its sound) stays known.
 func (s *msgStore) putSticker(ctx context.Context, x execer, hash string, sticker *waE2E.StickerMessage, recentTS, fav int64) error {
+	if blob, err := s.stickerBlob(ctx, hash); err == nil {
+		var old waE2E.StickerMessage
+		if proto.Unmarshal(blob, &old) == nil {
+			if linkExpiry(old.GetDirectPath()) > linkExpiry(sticker.GetDirectPath()) {
+				sticker = completeSticker(&old, sticker)
+			} else {
+				sticker = completeSticker(sticker, &old)
+			}
+		}
+	}
 	blob, err := proto.Marshal(sticker)
 	if err != nil {
 		return err
-	}
-	if old, err := s.stickerBlob(ctx, hash); err == nil {
-		var m waE2E.StickerMessage
-		if proto.Unmarshal(old, &m) == nil && linkExpiry(m.GetDirectPath()) > linkExpiry(sticker.GetDirectPath()) {
-			blob = old
-		}
 	}
 	_, err = x.ExecContext(ctx, `INSERT INTO wz_stickers (hash, blob, recent_ts, favorite) VALUES (?, ?, ?, ?)
 		ON CONFLICT (hash) DO UPDATE SET blob = excluded.blob,
@@ -156,7 +161,7 @@ func (b *Backend) Stickers(set model.StickerSet) []*model.Message {
 	if set == model.StickersFavorite {
 		limit = -1
 	}
-	rows, err := b.db.QueryContext(b.ctx, `SELECT hash FROM wz_stickers WHERE `+order+` > 0
+	rows, err := b.db.QueryContext(b.ctx, `SELECT hash, blob FROM wz_stickers WHERE `+order+` > 0
 		ORDER BY `+order+` DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil
@@ -165,8 +170,11 @@ func (b *Backend) Stickers(set model.StickerSet) []*model.Message {
 	var out []*model.Message
 	for rows.Next() {
 		var hash string
-		if rows.Scan(&hash) == nil {
-			out = append(out, &model.Message{ID: hash, ChatID: stickerChat, Kind: model.KindSticker, Media: model.MediaSticker})
+		var blob []byte
+		var s waE2E.StickerMessage
+		if rows.Scan(&hash, &blob) == nil && proto.Unmarshal(blob, &s) == nil {
+			out = append(out, &model.Message{ID: hash, ChatID: stickerChat, Kind: model.KindSticker, Media: model.MediaSticker,
+				Sound: s.GetAudioMessage() != nil})
 		}
 	}
 	return out
@@ -198,7 +206,8 @@ func (b *Backend) receivedStickers() []*model.Message {
 			continue
 		}
 		seen[key] = true
-		out = append(out, &model.Message{ID: id, ChatID: chat, Kind: model.KindSticker, Media: model.MediaSticker})
+		out = append(out, &model.Message{ID: id, ChatID: chat, Kind: model.KindSticker, Media: model.MediaSticker,
+			Sound: s.GetAudioMessage() != nil})
 	}
 	return out
 }
@@ -296,9 +305,16 @@ func (b *Backend) onStickerAppState(e *events.AppState) {
 		if ts <= 0 {
 			ts = time.Now().Unix()
 		}
+		var was int64 // favourited already: this is our own coming back, or a resync
+		_ = b.db.QueryRowContext(b.ctx, `SELECT favorite FROM wz_stickers WHERE hash = ?`, hash).Scan(&was)
 		if err := b.store.putSticker(b.ctx, b.db, hash, stickerFromAction(a, sha), 0, ts); err != nil {
 			b.log.Warnf("store favourite sticker: %v", err)
 			return
+		}
+		if sha != nil && was == 0 {
+			if err := b.store.soundsFromChats(b.ctx, sha); err != nil {
+				b.log.Warnf("sound of a favourite sticker: %v", err)
+			}
 		}
 		b.emit(model.StickersEvent{})
 	case appstate.IndexRemoveRecentSticker:
@@ -334,6 +350,9 @@ func (b *Backend) rehashSticker(oldKey string, data []byte) {
 	if err := b.store.putSticker(ctx, b.db, key, &m, recentTS, fav); err != nil {
 		b.log.Warnf("rehash sticker: %v", err)
 		return
+	}
+	if err := b.store.soundsFromChats(ctx, sum[:]); err != nil {
+		b.log.Warnf("sound of a sticker: %v", err)
 	}
 	if key != oldKey {
 		_, _ = b.db.ExecContext(ctx, `DELETE FROM wz_stickers WHERE hash = ?`, oldKey)
