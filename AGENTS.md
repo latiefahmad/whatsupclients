@@ -466,6 +466,11 @@ Gotchas already found in the pinned version (v0.10.x):
   SHA-256 (hex) of its URL. It downloads through `MediaData` under a `model.RichMedia`
   ID, is tinted to the text's color, and shows as text until then (`richresponse.go`
   in `internal/wa` and `internal/ui`).
+- An album is a grid of pictures; a reply to it from one of its pictures (or a double click
+  on it) stands for the whole album with `Message.Whole`, quoting the albumMessage's ID and
+  counts, unless "Reply to this photo" is picked. Privacy mode hides albums, sticker rows,
+  the pinned banner, scheduled messages and typists as one, revealing each under the
+  pointer.
 - A sticker reaction is a `stickerMessage` of its own whose `messageContextInfo` points to the
   message it reacts to (a `STICKER_ANNOTATION` association, 11); taking it back is deleting
   that sticker message for everyone. It's no message here: `parse` files it under the message,

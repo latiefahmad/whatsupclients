@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"bytes"
 	"image"
+	"image/jpeg"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/latiefahmad/whatsupclients/internal/mock"
+	"github.com/latiefahmad/whatsupclients/internal/model"
 )
 
 // In privacy mode a notification says neither who wrote nor what.
@@ -129,5 +132,92 @@ func TestPrivacyToggle(t *testing.T) {
 	}
 	if u.privacy.toggle || u.privacy.on || extraOn(b, prefPrivacy) {
 		t.Errorf("toggle off: toggle %v, privacy mode %v, pref %q", u.privacy.toggle, u.privacy.on, b.Pref(prefPrivacy))
+	}
+}
+
+// Privacy mode hides albums, stickers side by side and the pinned banner
+// too, and shows them under the pointer.
+func TestPrivacyGroupedRows(t *testing.T) {
+	ft := newFloatTest("fams")
+	ft.SetPrivacy(true)
+	ft.frames(10)
+	if !ft.privacy.on {
+		t.Fatal("privacy mode is off")
+	}
+	var ms []*model.Message
+	for _, r := range ft.rows(ft.selected) {
+		if r.album {
+			ms = r.group
+		}
+	}
+	if ms == nil {
+		t.Fatal("no album")
+	}
+	ft.jumpTo(ms[0].ID)
+	ft.frames(10)
+	// The album's own fade runs only where its row hides.
+	shown := func() float32 {
+		return ft.anims.fade(layout.Context{Ops: new(op.Ops), Now: ft.now}, animKey{id: "msg:" + ms[0].ID, tag: tagReveal}, ft.hovered["album:"+ms[0].ID], durHoverIn, durHoverOut)
+	}
+	if v := shown(); v != 0 {
+		t.Errorf("the album shows %v", v)
+	}
+	// Point all over the chat until the pointer is on the album.
+	on := false
+	for x := 100; x < 1000 && !on; x += 40 {
+		for y := 120; y < 640 && !on; y += 20 {
+			ft.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(x), float32(y))})
+			ft.frames(2)
+			on = ft.hovered["album:"+ms[0].ID]
+		}
+	}
+	ft.frames(10)
+	if v := shown(); !on || v != 1 {
+		t.Errorf("pointed at (%v), the album shows %v", on, v)
+	}
+	ft.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(100, 690)})
+	ft.frames(10)
+	if v := shown(); v != 0 {
+		t.Errorf("after the pointer left, the album shows %v", v)
+	}
+}
+
+// A hidden message is as tall as it is shown.
+func TestPrivacyKeepsSizes(t *testing.T) {
+	ft := newFloatTest("citra")
+	// A photo whose blurred picture is far from its shape.
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 297, 400)), nil); err != nil {
+		t.Fatal(err)
+	}
+	ft.upsertMessage(&model.Message{ID: "tall", ChatID: "citra", Kind: model.KindImage, Media: model.MediaVideo,
+		Thumb: buf.Bytes(), Text: "look at this", Time: ft.now})
+	heights := func() map[string]int {
+		out := map[string]int{}
+		for range 20 { // pictures decode in the background
+			ft.frames(1)
+			time.Sleep(time.Millisecond)
+		}
+		rows, pos := ft.rows(ft.selected), ft.conv.list.Position
+		for i := pos.First; i < min(pos.First+pos.Count, len(rows)); i++ {
+			if rows[i].kind == rowMessage {
+				out[rows[i].msg.ID] = ft.conv.heights[i]
+			}
+		}
+		return out
+	}
+	ft.jumpTo("tall")
+	ft.frames(10)
+	shown := heights()
+	ft.SetPrivacy(true)
+	hidden := heights()
+	ft.SetPrivacy(false)
+	for id, h := range hidden {
+		if s, ok := shown[id]; ok && s != h {
+			t.Errorf("%s: %d px hidden, %d shown", id, h, s)
+		}
+	}
+	if _, ok := shown["tall"]; !ok {
+		t.Error("the photo isn't on screen")
 	}
 }

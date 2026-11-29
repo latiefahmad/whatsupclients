@@ -143,7 +143,7 @@ func quoteOf(ci *waE2E.ContextInfo) *rawQuote {
 	album := false
 	if a := unwrap(q).GetAlbumMessage(); a != nil {
 		album = true
-		qc.text, qc.media = albumText(int(a.GetExpectedImageCount()), int(a.GetExpectedVideoCount()))
+		qc.text, qc.media = model.AlbumSize{Photos: int(a.GetExpectedImageCount()), Videos: int(a.GetExpectedVideoCount())}.Text()
 	}
 	once := isViewOnce(q)
 	if once {

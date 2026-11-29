@@ -24,7 +24,13 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   the people its text mentions. A view once message is quoted as what it is,
   never as its text.
 
-- **Who a mention notified** — clicking a group mention in a message opens a
+- **Reply to a whole album** - reply from any picture's menu, or double click
+  the album, and the reply quotes all of it; "Reply to this photo" keeps it to
+  one picture. Privacy mode now hides albums, runs of stickers, the pinned
+  banner, scheduled messages and who is typing, and shows each under the
+  pointer.
+
+- **Who a mention notified** - clicking a group mention in a message opens a
   panel in the group's info that lists the people it told.
 
 - **Group messages for new members** — when someone adds people to a group that
