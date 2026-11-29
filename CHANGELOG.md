@@ -49,6 +49,10 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   shows the right one once you answer; a poll shows when it ends and how much
   time is left, and hides who voted when it's set to.
 
+- **Every installed font** — characters none of the app's fonts has, like Thai,
+  mathematical letters and many symbols, now come from whichever installed font
+  covers them instead of showing a box.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New

@@ -13,6 +13,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"github.com/go-text/typesetting/fontscan"
+	"golang.org/x/image/font/gofont/gobold"
 )
 
 // TestEmojiSpace checks that a space after an emoji is an ordinary space,
@@ -57,6 +58,38 @@ func TestEmojiSpaceWithSystemNoto(t *testing.T) {
 	emojiSpace := emoji.HorizontalAdvance(emojiGlyph) / float32(emoji.Upem())
 	if emojiSpace <= 0 || emojiSpace > space*1.5 {
 		t.Errorf("space in selected emoji font is %.2fem, want about %.2fem", emojiSpace, space)
+	}
+}
+
+// TestFallbackAnywhere checks that a character none of the query's fonts
+// has comes from whichever font has it, of another family and weight
+// (patches/typesetting.patch): fancy letters, Thai and others drew as boxes
+// where fonts of theirs were installed.
+func TestFallbackAnywhere(t *testing.T) {
+	data, err := os.ReadFile("fonts/NotoColorEmoji.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := opentype.ParseCollection(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bold := parseInPlace(gobold.TTF)
+	fm := fontscan.NewFontMap(nil)
+	for i, f := range append(bold, other...) {
+		fm.AddFace(f.Face.Face(), fontscan.Location{File: fmt.Sprintf("font-%d", i)},
+			opentype.FontToDescription(f.Font))
+	}
+	fm.SetQuery(fontscan.Query{Families: []string{"Go"},
+		Aspect: opentype.FontToDescription(font.Font{Weight: font.Bold}).Aspect})
+	if _, ok := fm.ResolveFace('🎓').NominalGlyph('🎓'); !ok {
+		t.Error("a character only a font of another family has is drawn as a box")
+	}
+	// U+FE4E5 is private use, and only the emoji font has it.
+	for _, r := range "x\U000FE4E5" {
+		if family, _ := fm.FontMetadata(fm.ResolveFace(r).Font); family != "go" {
+			t.Errorf("%U is drawn with %s", r, family)
+		}
 	}
 }
 

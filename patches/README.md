@@ -64,6 +64,11 @@ What `typesetting.patch` does (each change is marked `WhatsUpClients patch`):
   `internal/ui/fonts.go`).
 - `fontscan/mmap*.go`, `footprint.go`: system fonts are memory-mapped
   (copy-on-write) instead of read into the heap.
+- `fontscan/anywhere.go`, `fontmap.go`: a character that no font of the query's
+  families (or close to them) has is looked for in every font there is before
+  it's drawn as a box. Gio never calls `SetScript`, so without this, Thai,
+  mathematical letters and many symbols were boxes where fonts of theirs were
+  installed. Private use runes still are: icon fonts cost up to 37 MB to open.
 
 To move to another version of a patched module, change `go.mod`, run
 `apply.sh`, fix any rejected hunks in `third_party/<module>`, and regenerate

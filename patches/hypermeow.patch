@@ -31,7 +31,7 @@ index 4423dc7..9fe0731 100644
  	socketLock       sync.RWMutex
  	socketWait       chan struct{}
  	handlerQueueWait chan struct{}
-+	// WazzapClients patch: tests set it to see the batches asked for.
++	// WhatsUpClients patch: tests set it to see the batches asked for.
 +	offlineBatchSent func(n int)
  
  	isLoggedIn            atomic.Bool
@@ -41,7 +41,7 @@ index 4423dc7..9fe0731 100644
  }
  
 -const handlerQueueSize = 256
-+// WazzapClients patch: 256 upstream. Missed stanzas are asked for hundreds
++// WhatsUpClients patch: 256 upstream. Missed stanzas are asked for hundreds
 +// at a time (offline_patch.go), and a full queue resets the connection.
 +const handlerQueueSize = 2048
  
@@ -51,7 +51,7 @@ index 4423dc7..9fe0731 100644
  func (cli *Client) handlerQueueLoop(evtCtx, connCtx context.Context, queue chan *waBinary.Node, closeWait chan struct{}) {
  	ticker := time.NewTicker(30 * time.Second)
  	ticker.Stop()
-+	// WazzapClients patch: see offline_patch.go.
++	// WhatsUpClients patch: see offline_patch.go.
 +	var pull offlinePull
 +	stall := time.NewTimer(offlineStall)
 +	stall.Stop()
@@ -117,7 +117,7 @@ index 0000000..708ddf9
 +	waBinary "github.com/polymorfa/hypermeow/binary"
 +)
 +
-+// WazzapClients patch: the login asks for pull mode (ClientPayload.Pull),
++// WhatsUpClients patch: the login asks for pull mode (ClientPayload.Pull),
 +// in which the client asks for what it missed while offline in batches, an
 +// <ib><offline_batch count="100"/></ib> each. Nothing ever asked, and the
 +// server sent about twenty messages a second: ten thousand took
@@ -269,7 +269,7 @@ index 0000000..2081444
 +
 +var offlineEnd = &waBinary.Node{Tag: "ib", Content: []waBinary.Node{{Tag: "offline"}}}
 +
-+// WazzapClients patch: what was missed is asked for in batches, the next one
++// WhatsUpClients patch: what was missed is asked for in batches, the next one
 +// before the last is handled, and never more than the handler queue holds.
 +func TestOfflinePull(t *testing.T) {
 +	const total = 10739

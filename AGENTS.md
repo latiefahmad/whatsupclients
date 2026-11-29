@@ -71,6 +71,11 @@ Gotchas already found in the pinned version (v0.10.x):
 - The shaper never switches fonts for a space, so a space after an emoji takes the emoji
   font's (very wide) advance. `narrowEmojiSpaces` in `internal/ui/fonts.go` patches the
   bundled font's space glyphs at load time.
+- Gio never tells go-text's font map the script (`SetScript`), so a character was only
+  looked for in the families `typeface` names, at the weight asked for; the rest were
+  boxes although installed. `resolveAnywhere` (`patches/typesetting.patch`) then searches
+  every font by coverage, private use characters aside (opening an icon font for one
+  took 37 MB).
 - `layout.Flex` passes its cross-axis minimum to every child. Giving a row a minimum
   height stretches its labels and pins their text to the top. Use `vcenter`
   (`internal/ui/draw.go`) to make a row taller.
