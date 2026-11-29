@@ -45,6 +45,10 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - **Mention yourself** — with Extended mentions on, the mention picker in a
   private chat offers you too, and in your own chat offers you alone.
 
+- **Quizzes and polls that end** — a quiz takes one answer, keeps it final and
+  shows the right one once you answer; a poll shows when it ends and how much
+  time is left, and hides who voted when it's set to.
+
 ## [v1.9.41] - 2026-11-29
 
 ### ✨ New

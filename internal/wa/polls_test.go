@@ -104,6 +104,34 @@ func TestEventAnswers(t *testing.T) {
 	}
 }
 
+// TestPollQuiz checks that a quiz keeps its one answer, its right answer,
+// when it ends and that its voters are hidden.
+func TestPollQuiz(t *testing.T) {
+	end := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	pc := &waE2E.PollCreationMessage{
+		Name: proto.String("Capital?"), SelectableOptionsCount: proto.Uint32(0),
+		Options: []*waE2E.PollCreationMessage_Option{
+			{OptionName: proto.String("Jakarta")},
+			{OptionName: proto.String("Bandung")},
+		},
+		PollType:            waE2E.PollType_QUIZ.Enum(),
+		CorrectAnswer:       &waE2E.PollCreationMessage_Option{OptionName: proto.String("Jakarta")},
+		EndTime:             proto.Int64(end.UnixMilli()),
+		HideParticipantName: proto.Bool(true),
+	}
+	c := pollContent(pc)
+	m := &model.Message{}
+	c.extra.apply(m)
+	p := m.Poll
+	if !p.Quiz || p.Max != 1 || p.Correct != 0 || !p.HideVoters || !p.End.Equal(end) {
+		t.Fatalf("quiz = %+v", p)
+	}
+	if p.Answered() || p.Ended(end.Add(-time.Minute)) || !p.Ended(end) {
+		t.Errorf("answered %v, ended early %v, ended %v", p.Answered(),
+			p.Ended(end.Add(-time.Minute)), p.Ended(end))
+	}
+}
+
 func TestParseVCard(t *testing.T) {
 	card := "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Gusti;;;\r\nFN:Gusti\\, the\r\n  courier\r\nitem1.TEL;waid=6281234567890:+62 812-3456-7890\r\n" +
 		"item1.X-ABLabel:Mobile\r\nTEL;type=HOME:021 555 1234\r\nEND:VCARD"

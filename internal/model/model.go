@@ -352,6 +352,28 @@ type PollState struct {
 	Max int
 	// Voters counts the people who voted for at least one option.
 	Voters int
+	// End is when voting closes; zero means never.
+	End time.Time
+	// HideVoters hides who voted for what: everyone sees only the counts.
+	HideVoters bool
+	// Quiz is a quiz: one answer is right (Correct, an index into
+	// Options, or -1 when it's unknown), shown once you answered, and an
+	// answer is final.
+	Quiz    bool
+	Correct int
+}
+
+// Ended reports whether voting has closed at now.
+func (p *PollState) Ended(now time.Time) bool { return !p.End.IsZero() && !now.Before(p.End) }
+
+// Answered reports whether you voted.
+func (p *PollState) Answered() bool {
+	for _, o := range p.Options {
+		if o.Mine {
+			return true
+		}
+	}
+	return false
 }
 
 // Multiple reports whether a voter may pick more than one option.

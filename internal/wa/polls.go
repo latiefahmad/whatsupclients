@@ -53,10 +53,15 @@ type extraInfo struct {
 }
 
 // pollDef is a poll's options. Max is how many a voter may pick, 0 for
-// any number.
+// any number. End is when it closes (unix ms, 0 for never); Correct is a
+// quiz's right answer.
 type pollDef struct {
 	Options []string
 	Max     int
+	End     int64
+	Hide    bool
+	Quiz    bool
+	Correct string
 }
 
 // eventDef is an event as created (or last edited); Start and End are
@@ -76,9 +81,15 @@ type eventDef struct {
 func (x extraInfo) apply(m *model.Message) {
 	m.Location, m.Contacts, m.Pack = x.Loc, x.Contacts, x.Pack
 	if p := x.Poll; p != nil {
-		m.Poll = &model.PollState{Max: p.Max}
-		for _, o := range p.Options {
+		m.Poll = &model.PollState{Max: p.Max, HideVoters: p.Hide, Quiz: p.Quiz, Correct: -1}
+		if p.End > 0 {
+			m.Poll.End = time.UnixMilli(p.End)
+		}
+		for i, o := range p.Options {
 			m.Poll.Options = append(m.Poll.Options, model.PollOption{Name: o})
+			if p.Quiz && o == p.Correct {
+				m.Poll.Correct = i
+			}
 		}
 	}
 	if e := x.Event; e != nil {
@@ -102,6 +113,11 @@ func pollContent(e *waE2E.PollCreationMessage) content {
 	}
 	if d.Max >= len(d.Options) && len(d.Options) > 1 {
 		d.Max = 0 // as many as there are: any number
+	}
+	d.End, d.Hide = e.GetEndTime(), e.GetHideParticipantName()
+	if e.GetPollType() == waE2E.PollType_QUIZ {
+		d.Quiz, d.Max = true, 1 // a quiz has one answer
+		d.Correct = e.GetCorrectAnswer().GetOptionName()
 	}
 	return content{text: e.GetName(), media: model.MediaPoll, ctx: e.GetContextInfo(), extra: extraInfo{Poll: d}}
 }

@@ -92,6 +92,46 @@ func TestVoteMultiple(t *testing.T) {
 	}
 }
 
+// TestPollHint checks the line under a poll's question: how many to pick,
+// when it ends, and that a quiz's counts wait for your answer.
+func TestPollHint(t *testing.T) {
+	now := testNow()
+	open := &model.PollState{Max: 1, End: now.Add(2 * time.Hour)}
+	if got, want := pollHint(open, now), "Select one · Ends in 2 h"; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	open.End = now.Add(30 * time.Minute)
+	if got, want := pollHint(open, now), "Select one · Ends in 30 min"; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	open.End = now.Add(-time.Minute)
+	if got, want := pollHint(open, now), "Poll ended"; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	quiz := &model.Message{Poll: &model.PollState{Quiz: true, Max: 1, Correct: 1,
+		Options: []model.PollOption{{Name: "Jakarta"}, {Name: "Bandung"}}}}
+	if got, want := pollHint(quiz.Poll, now), "Quiz · Select one"; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if pollShows(quiz, now) {
+		t.Error("a quiz's counts show before you answered")
+	}
+	quiz.Poll.Options[1].Mine = true
+	if !quiz.Poll.Answered() || !pollShows(quiz, now) {
+		t.Error("a quiz's counts don't show after you answered")
+	}
+	quiz.FromMe = true
+	quiz.Poll.Options[1].Mine = false
+	if !pollShows(quiz, now) {
+		t.Error("a quiz's counts don't show to its sender")
+	}
+	quiz.Poll.End = now.Add(-time.Minute)
+	quiz.FromMe = false
+	if !pollShows(quiz, now) {
+		t.Error("a quiz's counts don't show once it ended")
+	}
+}
+
 func TestCardButtons(t *testing.T) {
 	one := &model.Message{Media: model.MediaContact, Contacts: []model.ContactCard{
 		{Name: "Joko", Phones: []model.ContactPhone{{Number: "+62 812", WAID: "62812"}}}}}
