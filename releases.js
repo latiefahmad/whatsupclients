@@ -1,12 +1,11 @@
 // Generated from CHANGELOG.md by build-releases.js — do not edit by hand.
 // Re-run it whenever CHANGELOG.md gains a release section.
 window.WUC_RELEASE = {
-  "ver": "v1.9.38",
-  "date": "2026-11-28",
+  "ver": "v1.9.39",
+  "date": "2026-11-29",
   "items": [
-    "**Your statuses, to the people you picked** — a status now goes to the audience chosen on your phone, close friends and your own lists included, instead of an older list WhatsApp kept on its servers.",
-    "**\"Mentioned privately\"** — when someone mentions you or a group of yours in a status, the chat shows a \"Status <name>\" card with its picture; a click opens the status, and the viewer links back to the message.",
-    "**A status viewer like the phone's** — the update fills a tall frame over its blurred picture, with back and close in the corners and a reply bar with quick reactions.",
-    "**Likes on statuses** — the heart in the reply bar likes a status, and only its poster learns of it. Likes from your phone, and of your own statuses, show in \"Viewed by\"."
+    "**Scheduled messages, WhatsApp's own** — right-click or hold the send button (or press Ctrl+Shift+Enter) to send text or files later, from 10 minutes to 14 days ahead, up to 30 per chat. WhatsApp sends them itself, so they arrive even with this app closed, and they wait in the chat where they can be sent now, edited or cancelled. Ones scheduled on your phone show there too.",
+    "**Text as view once** — the send button's menu can send your text as view once, and view once text from others opens in a dialog, once.",
+    "**`/schedule` retired** — the command is gone. The messages it queued go to WhatsApp once the app is online, or are sent from here when their time is too soon for WhatsApp."
   ]
 };

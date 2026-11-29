@@ -58,6 +58,17 @@ index fb35eeb..72dce13 100644
  		resp.DebugTimings.GetParticipants = time.Since(start)
  	} else if to.Server == types.HiddenUserServer {
  		ownID = cli.getOwnLID()
+@@ -1118,6 +1133,10 @@ func getEditAttribute(msg *waE2E.Message) types.EditAttribute {
+ 			if msg.ProtocolMessage.EditedMessage != nil {
+ 				return types.EditAttributeMessageEdit
+ 			}
++		case waE2E.ProtocolMessage_MESSAGE_UNSCHEDULE:
++			// WhatsUpClients patch: phones take a scheduled message back
++			// with edit="7", like a delete for everyone.
++			return types.EditAttributeSenderRevoke
+ 		}
+ 	case msg.ReactionMessage != nil && msg.ReactionMessage.GetText() == RemoveReactionText:
+ 		return types.EditAttributeSenderRevoke
 diff --git a/status_patch.go b/status_patch.go
 new file mode 100644
 index 0000000..025ea64

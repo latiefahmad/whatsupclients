@@ -46,8 +46,8 @@ exactly as WhatsApp's other linked devices do.
 - **Close the window and the app is still there.** The connection stays open in the tray,
   so messages arrive and notify you. The window's GPU memory is released, and comes back
   when you reopen it.
-- **Scheduled messages send on time** — even with no window open, even with the app only
-  in the tray. `/schedule 21:00 Invoice attached` and forget it.
+- **Scheduled messages send on time** — WhatsApp's own, even with the app closed: right-click
+  or hold the send button, or press Ctrl+Shift+Enter.
 - **AFK replies answer for you** while you're away, until you send something yourself.
 - **Notifications arrive live**, with Reply and Mark as read on Windows.
 
@@ -87,7 +87,8 @@ exactly as WhatsApp's other linked devices do.
 - **Voice messages and video** played by the OS's own decoders — no codec bundled.
 - **Pinned, archived and muted** chats, favourites, custom lists, disappearing messages, chat themes.
 - **Albums and documents**, link previews with WhatsApp's big picture, group invite links.
-- **View once** messages that open once, with screenshots blocked while one is on screen.
+- **View once** messages that open once, with screenshots blocked while one is on screen; send text as view once from the send button's menu.
+- **Scheduled messages**, WhatsApp's own, text or files — right-click or hold the send button, or Ctrl+Shift+Enter.
 - **Several accounts**, with only the open one connected, to keep memory honest.
 - **Light and dark themes**, WhatsApp's doodle wallpaper, System default that follows the OS.
 - **Chat themes and wallpapers** per chat or for every chat: WhatsApp's color schemes (vibrant, tonal and minimal), plain colors and photo wallpapers, with an App theme accent.
@@ -131,8 +132,6 @@ without opening a single menu.
 | `/purge <count>` | Deletes your last messages for everyone |
 | `/raffle <winners>` | Draws group members at random and announces them |
 | `/calc <sum>` | `12 x 4500`, `15k x 3`, `15% x 80000` |
-| `/schedule <when> <message>` | `21:00`, `2h`, `tomorrow 08:00`, `fri 18:00` |
-| `/scheduled` | Lists what's queued in this chat: send now, or cancel |
 | `/afk <reason>` | Replies for you until you send something; restrict it in *Settings > AFK list* |
 | `/ghost` | No read receipts, shown offline, nothing sent — an ethically gray feature |
 | `/snippet send <name>` | Sends a saved message |
@@ -229,7 +228,7 @@ internal/model/     what the UI sees: chats, messages, events, the Backend inter
 internal/ui/        the Gio interface, from the chat list to the composer
 internal/wa/        hypermeow backend and the SQLite message store
 internal/command/   slash commands
-internal/auto/      scheduled messages and AFK replies
+internal/auto/      AFK replies
 internal/sticker/   makes stickers, with its own lossless WebP encoder
 internal/video/     video and audio through the OS's decoders
 internal/notify/    system notifications

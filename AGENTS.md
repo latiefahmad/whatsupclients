@@ -230,8 +230,8 @@ Gotchas already found in the pinned version (v0.10.x):
 - The slash command picker reads Up, Down, Tab and (when it picks) Enter before the
   composer does, in `slashKeys`, and only while it offers rows; otherwise the editor
   moves its caret with them as usual. In a command's text that takes @mentions
-  (`Option.Mentions`, /schedule's message) the mention picker shows instead, and it
-  takes Enter first (`slashTakesMentions`).
+  (`Option.Mentions`; no command takes them since /schedule went) the mention picker
+  shows instead, and it takes Enter first (`slashTakesMentions`).
 - `@admin` and custom mentions are the group mentioning itself: the text holds
   `@<group JID>`, a `GroupMention` in `ContextInfo` gives that its name, `MentionedJID` says
   who's notified, and the message goes in a `GroupMentionedMessage`. All of a message's
@@ -290,7 +290,33 @@ Gotchas already found in the pinned version (v0.10.x):
   placeholder (`OnPhone`). A reply quoting it often carries its media key, and
   `fillViewOnce` gives the placeholder that media. While one is shown the window is kept
   out of screenshots (`desktop.BlockCapture`, `SetWindowDisplayAffinity` posted to the
-  window's thread through the drop target's subclass).
+  window's thread through the drop target's subclass). View once text is an
+  `extendedTextMessage` with `viewOnce` set, which linked devices get the same way;
+  one that comes with its text (or that you send: the send button's menu) opens in a
+  dialog.
+- Scheduled messages are WhatsApp's own (`internal/wa/schedule.go`): a
+  `conditionalRevealMessage` goes to everyone when scheduled, the real message
+  AES-256-GCM-sealed under a random 32-byte reveal key, and the stanza carries
+  `<meta type="scheduled_message" st="<unix s>"><key rkid="…">key</key></meta>`
+  (`SendRequestExtra.AdditionalNodes`), which the server keeps and hands out then.
+  Cancelling is a `MESSAGE_UNSCHEDULE` protocol message with no meta, sent with
+  `edit="7"` like a delete for everyone (hypermeow's patch); a meta with an empty
+  key, as Baileys sends, makes the server close the connection.
+  WhatsApp takes 10 minutes (to the minute) to 14 days ahead, 30 per chat (error 419).
+  Your phone's linked devices get its stanza with that same meta, key included
+  (and history sync has it, `scheduledMessageMetadata`). Recipients get nothing but the
+  sealed message until its time; then the server sends each of their devices a
+  `<notification type="mex">` from the sender whose `NotificationScheduledMessageReveal`
+  JSON holds `rk` (the key, base64), `rkid` and `st`, and the sender's devices get
+  `NotificationScheduledMessagePost` (`status` SUCCESS, or an `error_code`). Both are
+  read in the `RawNodeHandler` (`noteScheduledMex`). Until a key opens it, a scheduled
+  message is kept in `wz_scheduled` and shows nothing; `runScheduled` reveals each at
+  its time through `parse`. A file (`ScheduleFile`) is uploaded when it's scheduled
+  and sealed as its media message; each goes alone, never in an album, and is kept
+  locally (`keepSent`) under its ID so it shows without a download. The send button's
+  menu (right click, a 450 ms hold or Shift+F10; the send view's too) and
+  Ctrl+Shift+Enter open Schedule message (`internal/ui/scheduled.go`). The /schedule jobs of earlier versions go to
+  WhatsApp once online (`auto.migrate`), or from here when too soon for it.
 - Any other `events.UndecryptableMessage` (unless its sender marked it `decrypt-fail="hide"`)
   is stored as a `KindWaiting` placeholder, "Waiting for this message". hypermeow sends a
   retry receipt, and the decrypted copy that comes back under the same ID replaces it in
@@ -471,9 +497,10 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                     picker over the composer and the notes only you see) in slash.go; emoji
                     shortcodes (":mo" offers matching emojis over the composer, a typed
                     ":moai:" becomes 🗿, Discord style) in shortcode.go; scheduled
-                    messages as bubbles after a chat's newest (send now, edit, cancel) and
-                   the AFK bar above the chat list in scheduled.go; saved messages (Settings > Extra features >
-                   Snippets, the snippets /snippet send offers in the slash picker, their {variables}
+                   messages as bubbles after a chat's newest (send now, edit, cancel) and
+                   the AFK bar above the chat list, the send button's menu (Schedule message,
+                   View once) and the Schedule message dialog in scheduled.go; saved messages
+                   (Settings > Extra features > Snippets, the snippets /snippet send offers in the slash picker, their {variables}
                    and /catch's payload dialog) in snippets.go; and
                    the Extra features settings page in extras.go (the app's own features,
                    such as slash commands, Sticker reactions (the reaction picker's Sticker tab), Extended mentions (one switch for @admin, custom mentions, @Tim frontend: people you
@@ -557,10 +584,10 @@ internal/ui/icon/  Material Symbols from SVG path data (symbols.go is generated)
 internal/ui/styledtext/  gio-x styledtext, vendored with a fix for bitmap emoji
 internal/command/  slash commands, like Discord's: the list (commands.go), parsing their options,
                    and running them through a Host the UI implements. No Gio here
-internal/auto/     scheduled messages (/schedule) and AFK replies (/afk): wraps the Backend
-                   (`withAuto`; the host's, so they go on without a window), sees its events
+internal/auto/     AFK replies (/afk), and the /schedule jobs earlier versions queued: wraps the
+                   Backend (`withAuto`; the host's, so they go on without a window), sees its events
                    and your sends, and keeps its state in the backend's prefs. In ghost mode
-                   (/ghost) it refuses your own sends, but not its own
+                   (/ghost) it refuses your own sends and schedules, but not its own
 internal/sticker/  turns a picture into a 512x512 sticker, with meme text in the embedded Anton
                    font (OFL), and its own lossless WebP (VP8L) encoder: x/image only decodes
                    WebP, and libwebp needs cgo or, translated to Go, adds megabytes
@@ -574,6 +601,8 @@ internal/wa/       hypermeow backend: pairing, events, SQLite message store, nam
                    of their formulas' pictures in richresponse.go;
                    polls, locations, contact cards and events (cards in bubbles) and the
                    votes and event answers they get (wz_votes) in polls.go;
+                   WhatsApp's scheduled messages (conditionalRevealMessage, their reveal
+                   keys, wz_scheduled and wz_reveal_keys) in schedule.go;
                    system messages (model.KindSystem), stored with a waWeb stub as their
                    payload and worded when read, in system.go;
                    each person's receipts of your messages (wz_receipts, for Message info;
@@ -785,7 +814,7 @@ go run ./cmd/screenshot -compare shot.webp -crop 0,0,2000,1250 -scale 1.22 -view
 # A crop of the right edge of a 2560x1600 window, with the info panel scrolled:
 go run ./cmd/screenshot -compare info.png -crop 0,0,795,1597 -win 2560,1600 -right \
     -scale 1.5616 -view info -infoscroll 7 -infooffset 40
-# Render one overlay with demo data (menu, accounts, loginaccounts, slash, slashkick, slashcalc, slashschedule, slashrun, scheduled, ghost (/ghost; open a
+# Render one overlay with demo data (menu, accounts, loginaccounts, slash, slashkick, slashcalc, slashrun, scheduled (scheduled messages and the AFK bar), sendmenu (the send button's menu: -at 1858,1078 with -ochat work), schedule (Schedule message), ghost (/ghost; open a
 #                     group: -ochat work), chatmenu, mute, lists, msgmenu, stickermenu, emoji, sticker, viewer, forward, forwardpick, reply, replyphoto, linkpreview, invite, groupedit (a group's info being edited: -ochat fams, groupname/groupdesc/groupphoto), picview, linkbar (the WhatsApp links bar), channellink,
 # delete, select, edit, edits, reactions (who reacted: -ochat work), transfers (files uploading and downloading: -ochat ibuk -h 2400), stickerreact (sticker reactions on the chat's last messages), stickerring (20 of them around a bubble), stickerreactors (who gave them), reactpicker (the reaction picker, with its Sticker tab), statusviews (your status's Viewed by sheet), statusmention and statusmentioned (a status mention's card, and the status it opens: -ochat work), mention, mentioned, shortcode (the :emoji: picker), votes (a poll's or event's votes: -ochat design or fams), search (WHATSUP_DEMO_SEARCH=<query>), membersearch, listsearch (the chat list's search, the same variable), listchip, newlist, listpick (a bot's list of choices: -ochat shop), reactbar (a hovered message's React button's), report (Report's question for the last message received), selectchats, applock (setting it up), applockon, lockscreen, afklist (the AFK list settings), zoombubble, zoommenu, privacy (also
 # privacystatus, privacycommunities), pack and packtab (a sticker pack's dialog, and the picker with the chat's packs added: -ochat ririiiin), mypacks and mypacksdrag (Your stickers with them, and its first pack dragged); the Media panel:
