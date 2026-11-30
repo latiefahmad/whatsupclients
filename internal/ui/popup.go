@@ -264,6 +264,8 @@ func (u *UI) messageMenuItems(c *model.Chat, m *model.Message) []menuItem {
 	add := func(it menuItem) { items = append(items, it) }
 	if m.Kind == model.KindWaiting {
 		// Nothing came to act on yet.
+		add(menuItem{key: "select", ic: icCheckBox, label: "Select", run: func() { u.startSelect(m) }})
+		add(menuItem{divider: true})
 		add(menuItem{key: "delete", ic: icDelete, label: "Delete", run: func() { u.confirmDelete([]*model.Message{m}) }})
 		return items
 	}
@@ -345,6 +347,8 @@ func (u *UI) messageMenuItems(c *model.Chat, m *model.Message) []menuItem {
 	if len(items) > 0 {
 		add(menuItem{divider: true})
 	}
+	add(menuItem{key: "select", ic: icCheckBox, label: "Select", run: func() { u.startSelect(m) }})
+	add(menuItem{divider: true})
 	if !m.FromMe && !deleted && !isChannelID(c.ID) {
 		add(menuItem{key: "report", ic: icThumbDown, label: "Report", run: func() { u.confirmReport(c, m) }})
 	}

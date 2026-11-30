@@ -2058,6 +2058,16 @@ type Backend interface {
 	// since this computer saw it, newest first.
 	MemberChanges(chatID string) []MemberChange
 
+	// RepairChatSync forgets this device's local chat-sync (app state)
+	// data and asks the phone for a fresh copy of it. Deletions and
+	// cleared chats travel in that data; a collection whose hash stops
+	// verifying never accepts a change sent to it, so deletes made here
+	// and on the phone stop reaching each other, and a history sync can
+	// put a deleted message back. A NoticeEvent reports that the phone was
+	// asked; its copy arrives in the background. Without a connection it
+	// reports that too and does nothing.
+	RepairChatSync()
+
 	// SharedTheme returns the look someone set for everyone in a chat, or
 	// nil; a ChatThemeEvent follows its changes. DropSharedTheme forgets it,
 	// for the look the user chose since, or the default one.

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -378,6 +379,58 @@ func (u *UI) snippetVars(chat string, reply *model.Message) map[string]string {
 		}
 	}
 	return model.SnippetValues(name, chatName, u.meName(), quote, u.now())
+}
+
+// fillSnippet puts a snippet's expanded text in the composer, keeping
+// reply, for the user to edit and send. It never sends. A chat that was
+// left while the snippet loaded keeps it as that chat's draft instead.
+func (u *UI) fillSnippet(chat, body string, vars map[string]string, reply *model.Message) {
+	text, refs := u.snippetText(chat, body, vars, reply)
+	c := u.selected
+	if c == nil || c.ID != chat {
+		u.setDraft(chat, &chatDraft{text: text, mentions: refs, reply: reply})
+		return
+	}
+	cv := &u.conv
+	cv.reply, cv.mentions = reply, refs
+	setComposer(&cv.composer, text)
+	u.requestFocus(&cv.composer)
+}
+
+// snippetText expands a snippet's body for chat and returns the {mentions}
+// it picked: whom its {mention} variable would name.
+func (u *UI) snippetText(chat, body string, vars map[string]string, reply *model.Message) (string, []mentionRef) {
+	vars = maps.Clone(vars)
+	if vars == nil {
+		vars = map[string]string{}
+	}
+	var refs []mentionRef
+	if model.SnippetUses(body, "mention") {
+		ref := u.snippetMentionRef(chat, reply)
+		vars["mention"] = "@" + ref.name
+		refs = []mentionRef{ref}
+	}
+	return model.ExpandSnippet(body, vars), refs
+}
+
+// snippetMentionRef is whom a snippet's {mention} names: the author of
+// reply, or without one the other person in a one-to-one chat, or in a
+// group the group itself (a GroupMention, as @admin).
+func (u *UI) snippetMentionRef(chat string, reply *model.Message) mentionRef {
+	if reply != nil && reply.SenderID != "" {
+		if name := plainText(reply.Sender); name != "" {
+			return mentionRef{name: name, jid: reply.SenderID}
+		}
+	}
+	c := u.chatByID(chat)
+	name := ""
+	if c != nil {
+		name = plainText(u.listName(c))
+	}
+	if c != nil && c.IsGroup {
+		return mentionRef{name: name, jid: mentionGroupID}
+	}
+	return mentionRef{name: name, jid: chat}
 }
 
 // snippetPanel is /catch's dialog: a message's payload as JSON.

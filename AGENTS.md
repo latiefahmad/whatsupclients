@@ -480,6 +480,18 @@ Gotchas already found in the pinned version (v0.10.x):
   messages) and marks the setting in `wz_chats.settled`, so the history's older
   copy (`setMeta`) doesn't undo it. Reading on the phone with read receipts on comes
   as a plain read receipt from your own device, not `read-self`.
+- Deleting a message for me travels in the `regular_high` app state collection. One
+  whose snapshot never verifies its hash (`mismatching LTHash`) accepts no change, so
+  deletions made here stop reaching the phone and the phone's stop arriving; the refused
+  changes are kept in `wz_meta` (`appstate_pending`, at most 200 per collection) and sent
+  when the collection syncs again (`patchqueue.go`). `RepairChatSync` (Settings > Help >
+  Repair chat sync) does by hand what the app retries hourly: forget the local version and
+  ask the phone for a fresh copy.
+- A message deleted for me is remembered in `wz_deleted` under every identity its chat is
+  stored as, so a later history sync or a re-delivery can't put it back (`putMessage`
+  skips it). A message "Keep deleted messages" keeps is the exception, as a revoked
+  stub. A cleared chat has no such marker, so its messages can return through a full sync
+  until `regular_high` heals.
 - On connecting, `<ib><offline_preview message="…"/>` says how many messages were missed,
   each missed stanza has an `offline` attribute, and `<ib><offline/>` ends them
   (`internal/wa/catchup.go`). hypermeow queues stanzas and handles them in order, so the
@@ -605,7 +617,8 @@ internal/ui/       Gio UI: login/QR, nav rail, pages (chats, status, channels, c
                    messages as bubbles after a chat's newest (send now, edit, cancel) and
                    the AFK bar above the chat list, the send button's menu (Schedule message,
                    View once) and the Schedule message dialog in scheduled.go; saved messages
-                   (Settings > Extra features > Snippets, the snippets /snippet send offers in the slash picker, their {variables}
+                   (Settings > Extra features > Snippets, the snippets /snippet offers in the slash picker: /snippet <name> fills
+                   the composer, /snippet send <name> sends it, their {variables}
                    and /catch's payload dialog) in snippets.go; and
                    the Extra features settings page in extras.go (the app's own features,
                    such as slash commands, Sticker reactions (the reaction picker's Sticker tab), Extended mentions (one switch for @admin, custom mentions, @Tim frontend: people you
@@ -736,6 +749,8 @@ internal/wa/       hypermeow backend: pairing (QR, or an 8-character code for a
                    /catch shows, and edit_payload), in payload.go;
                    counting the messages missed while offline as they come in catchup.go, the history
                    sync's progress in syncprogress.go;
+                   messages deleted for me (wz_deleted, so a sync can't put them back) and the
+                   Settings > Help "Repair chat sync" action in repair.go;
                    albums (an albumMessage, then each picture pointing back to it) in album.go;
                    sticker reactions (sticker messages filed under the message they react
                    to, wz_sticker_reacts) in stickerreact.go; stickers with a sound

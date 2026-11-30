@@ -460,6 +460,10 @@ func (b *Backend) LeaveGroup(id string) {
 
 func (b *Backend) Pref(key string) string { return b.prefs[key] }
 
+func (b *Backend) RepairChatSync() {
+	b.emit(model.NoticeEvent{Text: "Demo mode doesn't sync with a phone."})
+}
+
 func (b *Backend) SetPref(key, value string) {
 	if b.prefs == nil {
 		b.prefs = map[string]string{}

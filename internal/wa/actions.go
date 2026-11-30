@@ -868,7 +868,10 @@ func (b *Backend) sendAppStateNow(cli *whatsmeow.Client, patch appstate.PatchInf
 	// "missing value MAC of previous SET operation". Keep the change instead
 	// of sending it into that.
 	if cli.Store != nil && cli.Store.AppState != nil {
-		if v, hash, err := cli.Store.AppState.GetAppStateVersion(b.ctx, string(patch.Type)); err == nil && v == 0 && hash == ([128]byte{}) {
+		v, hash, err := cli.Store.AppState.GetAppStateVersion(b.ctx, string(patch.Type))
+		// A version we can't read is as good as none: sending into that
+		// collection is answered 409 and the change is lost, so keep it.
+		if err != nil || (v == 0 && hash == ([128]byte{})) {
 			// Asking again can't help while the collection has no state, so
 			// once the queue is full the resend is skipped and no notice is
 			// repeated: the user was told, and the phone is the one holding
@@ -1391,6 +1394,11 @@ func (s *msgStore) deleteMessageEvery(ctx context.Context, chats []string, id st
 		args = append(args, c)
 	}
 	in := numbered(len(chats), 2)
+	// Remember it was deleted for me, so a history sync or a re-delivery
+	// doesn't put it back (see putMessage).
+	if err := s.tombstone(ctx, chats, id); err != nil {
+		return 0, err
+	}
 	// The message goes first and on its own: multi-statement Exec reports
 	// only the last statement's count, which is 0 whenever a message has no
 	// reactions, and callers read it as "wasn't stored here".

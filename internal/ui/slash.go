@@ -232,7 +232,7 @@ func (u *UI) readSlash(txt string, caret int, c *model.Chat, info *model.ChatInf
 			}
 		}
 	case command.Snippet:
-		if in.Text("action") == "send" {
+		if in.Text("action") != "save" {
 			sp.vals = u.snippetValues(in.Word)
 		}
 	case command.Choice:
@@ -240,6 +240,11 @@ func (u *UI) readSlash(txt string, caret int, c *model.Chat, info *model.ChatInf
 			if strings.HasPrefix(ch, strings.ToLower(q)) {
 				sp.vals = append(sp.vals, slashValue{name: ch})
 			}
+		}
+		if o.PickFirst {
+			// /snippet shows the saved messages under send and save, so
+			// they can be picked without typing their name.
+			sp.vals = append(sp.vals, u.snippetValues(strings.ToLower(q))...)
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.score - a.score })
@@ -271,6 +276,10 @@ func (u *UI) slashEnterPicks(sp *slashPick) bool {
 	if sp.opt != nil && sp.opt.Kind == command.Snippet {
 		// Unless a snippet's whole name is typed.
 		return !u.snippetTyped(in.Text(sp.opt.Name))
+	}
+	if sp.opt != nil && sp.opt.PickFirst && in.Word == "" && len(in.Values[in.Current]) == 0 {
+		// Enter picks the first offered row, as a required choice does.
+		return true
 	}
 	if in.Word != "" {
 		// Unless the value is complete already.
@@ -657,6 +666,10 @@ func (h slashHost) Sent(m *model.Message) {
 }
 
 func (h slashHost) Draft(text string) model.Draft { return h.u.draftWith(text, h.mentions, h.chat) }
+
+func (h slashHost) FillSnippet(body string, vars map[string]string, reply *model.Message) {
+	h.u.fillSnippet(h.chat, body, vars, reply)
+}
 
 func (h slashHost) SetGhost(on bool) { h.u.setGhost(on) }
 

@@ -986,6 +986,11 @@ func (u *UI) helpSettings() []settingsSection {
 			link("faq", icHelp, "Help centre", "Get help with WhatsApp", helpCentreURL),
 			link("issues", icBubble, "Report a problem", "Tell us about a bug in "+appName, issuesURL),
 		}},
+		{title: "Sync", rows: []settingRow{
+			{key: "repairsync", ic: icRefresh, title: "Repair chat sync",
+				sub: "Ask your phone for a fresh copy of the data that carries deleted messages and cleared chats",
+				run: u.backend.RepairChatSync},
+		}, note: "Use this when messages you deleted on one device still show on the other."},
 		{title: "About", rows: append(u.updateRows(),
 			link("source", icLink, "Source code", "github.com/latiefahmad/whatsupclients", sourceURL),
 			link("legal", icDocument, "Terms and Privacy Policy", "WhatsApp's terms apply to your account", legalURL),

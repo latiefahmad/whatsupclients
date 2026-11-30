@@ -31,7 +31,7 @@ const (
 	// Number is a whole number from Option.Min to Option.Max.
 	Number
 	// Snippet is a saved message, by name: the rest of the line, like
-	// Text. The UI offers the saved snippets as it's typed, after send.
+	// Text. The UI offers the saved snippets as it's typed.
 	Snippet
 )
 
@@ -40,6 +40,10 @@ type Option struct {
 	Name, Description string
 	Kind              Kind
 	Required          bool
+	// PickFirst makes Enter pick the first offered value while nothing
+	// is typed, instead of running the command, so the picker's rows are
+	// what Enter chooses from. The option still works with nothing typed.
+	PickFirst bool
 	// Multiple lets a Member or Contact option take several.
 	Multiple bool
 	Choices  []string

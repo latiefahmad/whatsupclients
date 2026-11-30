@@ -87,6 +87,14 @@ CREATE INDEX IF NOT EXISTS wz_messages_media ON wz_messages (media, ts) WHERE me
 CREATE INDEX IF NOT EXISTS wz_messages_starred ON wz_messages (ts) WHERE starred != 0;
 -- For failStale.
 CREATE INDEX IF NOT EXISTS wz_messages_pending ON wz_messages (chat) WHERE from_me = 1 AND receipt = 0;
+-- Messages deleted for me, under every identity their chat was stored as:
+-- a history sync or a re-delivery must not put one back (raw_payload's
+-- waWeb stub for a revoked one is kept elsewhere, see PrefKeepDeleted).
+CREATE TABLE IF NOT EXISTS wz_deleted (
+	chat TEXT NOT NULL,
+	id   TEXT NOT NULL,
+	PRIMARY KEY (chat, id)
+);
 CREATE TABLE IF NOT EXISTS wz_meta (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
@@ -545,11 +553,13 @@ type storedMsg struct {
 // putMessage stores a message, or what came of one again: the payload it
 // came with first stays (setRawPayload replaces your own as it goes out),
 // so do its latest edit and its text as edited, and a deleted one stays
-// deleted.
+// deleted. A message deleted for me (wz_deleted) is never put back by a
+// history sync or a re-delivery.
 func (s *msgStore) putMessage(ctx context.Context, x execer, m storedMsg) error {
 	_, err := x.ExecContext(ctx, `
 		INSERT INTO wz_messages (chat, id, sender_jid, sender_push, from_me, ts, kind, media, text, receipt, raw_payload)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM wz_deleted WHERE chat = ? AND id = ?)
 		ON CONFLICT (chat, id) DO UPDATE SET
 			sender_push = excluded.sender_push, kind = excluded.kind, media = excluded.media,
 			text = CASE WHEN wz_messages.edited != 0 OR wz_messages.edit_payload IS NOT NULL
@@ -558,11 +568,31 @@ func (s *msgStore) putMessage(ctx context.Context, x execer, m storedMsg) error 
 			raw_payload = COALESCE(wz_messages.raw_payload, excluded.raw_payload)
 		WHERE wz_messages.kind != ?`,
 		m.ChatID, m.ID, m.senderJID, m.senderPush, boolInt(m.FromMe), m.Time.Unix(), int(m.Kind), int(m.Media),
-		m.Text, int(m.Receipt), m.rawPayload, int(model.KindDeleted))
+		m.Text, int(m.Receipt), m.rawPayload, m.ChatID, m.ID, int(model.KindDeleted))
 	if err != nil {
 		return err
 	}
 	_, err = x.ExecContext(ctx, `UPDATE wz_chats SET last_ts = MAX(last_ts, ?) WHERE jid = ?`, m.Time.Unix(), m.ChatID)
+	return err
+}
+
+// tombstone remembers that a message was deleted for me under every chat
+// key it may be stored as, so a later history sync can't put it back.
+func (s *msgStore) tombstone(ctx context.Context, chats []string, id string) error {
+	if len(chats) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString(`INSERT OR IGNORE INTO wz_deleted (chat, id) VALUES `)
+	args := make([]any, 0, len(chats)*2)
+	for i, c := range chats {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, "(?%d, ?%d)", i*2+1, i*2+2)
+		args = append(args, c, id)
+	}
+	_, err := s.db.ExecContext(ctx, b.String(), args...)
 	return err
 }
 

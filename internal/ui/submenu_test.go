@@ -125,10 +125,10 @@ func TestMessageMenuOrder(t *testing.T) {
 		m    *model.Message
 		want string
 	}{
-		{text, "reply private dm copy react forward pin star  report delete"},
-		{photo, "reply private dm react save forward pin star  report delete"}, // not here yet: nothing to copy
-		{own, "info reply copy react forward pin star  delete"},
-		{waiting, "delete"},
+		{text, "reply private dm copy react forward pin star  select  report delete"},
+		{photo, "reply private dm react save forward pin star  select  report delete"}, // not here yet: nothing to copy
+		{own, "info reply copy react forward pin star  select  delete"},
+		{waiting, "select  delete"},
 	} {
 		if got := strings.Join(menuKeys(u.messageMenuItems(u.selected, c.m)), " "); got != c.want {
 			t.Errorf("message %s: %q, want %q", c.m.ID, got, c.want)
@@ -139,6 +139,23 @@ func TestMessageMenuOrder(t *testing.T) {
 			t.Errorf("saving media is %q", it.label)
 		}
 	}
+	// Select is the label WhatsApp Desktop uses, and its row starts select
+	// mode with the clicked message picked, so a shift-click extends it.
+	for _, it := range u.messageMenuItems(u.selected, text) {
+		if it.key == "select" && it.label != "Select" {
+			t.Errorf("selecting messages is %q", it.label)
+		}
+	}
+	for _, it := range u.messageMenuItems(u.selected, text) {
+		if it.key == "select" {
+			it.run()
+		}
+	}
+	if !u.conv.selecting || !u.conv.picked[text.ID] || u.conv.selAnchor != text.ID {
+		t.Errorf("Select didn't start a range: selecting=%v picked=%v anchor=%q",
+			u.conv.selecting, u.conv.picked, u.conv.selAnchor)
+	}
+	u.endSelect()
 }
 
 // TestForwardStays: Forward is beside a photo, and a sticker's waits for

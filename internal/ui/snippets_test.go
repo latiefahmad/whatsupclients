@@ -63,9 +63,9 @@ func TestSnippetSaveSettingsAndPicker(t *testing.T) {
 	u.setPage(pageChats)
 	u.SelectID("citra")
 	u.conv.reply = original
-	// /snippet offers send and save, and send the saved snippets.
+	// /snippet offers send and save, and the saved snippets under them.
 	st.typeText("/Snippet ")
-	if sp := u.slashQuery(); sp == nil || len(sp.vals) != 2 || sp.vals[0].name != "send" || sp.vals[1].name != "save" {
+	if sp := u.slashQuery(); sp == nil || len(sp.vals) != 3 || sp.vals[0].name != "send" || sp.vals[1].name != "save" || sp.vals[2].name != "Greeting" {
 		t.Fatalf("offered %+v", sp)
 	}
 	st.press(key.NameReturn) // picks send
@@ -91,6 +91,34 @@ func TestSnippetSaveSettingsAndPicker(t *testing.T) {
 	// The picker fills {name} with the open chat's contact.
 	if last.Text != "Hello Citra Scholastika\nSecond line" || last.Quote == nil || last.Quote.ID != original.ID {
 		t.Fatalf("sent snippet: %+v", last)
+	}
+}
+
+// A snippet typed by name goes into the message box, not out to the chat:
+// a second Enter sends what it filled.
+func TestSnippetFillKeepsComposer(t *testing.T) {
+	st := newSlashTest(t, "citra")
+	u := st.u
+	if _, err := st.b.SaveSnippet(model.Snippet{Name: "Greeting", Body: "Hello {name}\nSecond line"}); err != nil {
+		t.Fatal(err)
+	}
+	before := len(st.b.Messages("citra", 1000))
+	st.typeText("/snippet gre")
+	waitSnippetUI(t, st, func() bool {
+		sp := u.slashQuery()
+		return sp != nil && len(sp.vals) == 1 && sp.vals[0].name == "Greeting"
+	})
+	st.press(key.NameReturn) // picks the name
+	st.press(key.NameReturn) // runs it: fills, doesn't send
+	waitSnippetUI(t, st, func() bool { return st.text() == "Hello Citra Scholastika\nSecond line" })
+	if n := len(st.b.Messages("citra", 1000)); n != before {
+		t.Fatalf("typing the snippet sent %d message(s); it must only fill the box", n-before)
+	}
+	// The filled text is a normal composer message now.
+	st.press(key.NameReturn)
+	waitSnippetUI(t, st, func() bool { return len(st.b.Messages("citra", 1000)) > before })
+	if last := st.b.Messages("citra", 1)[0]; last.Text != "Hello Citra Scholastika\nSecond line" {
+		t.Fatalf("sent %q", last.Text)
 	}
 }
 

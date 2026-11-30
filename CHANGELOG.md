@@ -9,6 +9,32 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.44] - 2026-11-30
+
+### ✨ New
+
+- **Snippets you can edit before sending** — `/snippet <name>` now puts the
+  saved message in the message box instead of sending it at once, with its
+  `{variables}` filled in, so you can change a word or add something. Press
+  Enter again to send. `/snippet send <name>` still sends it straight away,
+  and `/snippet` on its own lists your snippets. A snippet that is a picture
+  or a file can't be typed, so it offers **Send it** instead.
+
+- **Repair chat sync** — Settings > Help has a **Repair chat sync** button for
+  when a message you deleted on one device still shows on the other. It asks
+  your phone for a fresh copy of the data that carries deletions and cleared
+  chats; keep the phone online and unlocked while it answers.
+
+### 🐛 Fixes
+
+- **Messages deleted for me stay deleted** — a message you deleted here is
+  remembered, so a later history sync or a re-delivery no longer brings it
+  back.
+
+- **Select in the message menu** — a message's menu offers **Select** again.
+  Clicking it picks that message, and Shift+clicking another selects the range
+  between them.
+
 ## [v1.9.43] - 2026-11-30
 
 ### ✨ New

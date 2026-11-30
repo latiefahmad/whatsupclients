@@ -65,6 +65,10 @@ type Host interface {
 	// Draft makes a message of text typed in the composer, turning the
 	// @mentions picked in it into the protocol's.
 	Draft(text string) model.Draft
+	// FillSnippet puts a snippet's text in the composer, for you to edit
+	// and send, keeping reply. Its {variables} are expanded and its
+	// {mention} names whom it would mention. It doesn't send.
+	FillSnippet(body string, vars map[string]string, reply *model.Message)
 	// SetGhost turns ghost mode (model.PrefGhost) on or off.
 	SetGhost(on bool)
 	// SnippetVars are the values of a snippet's {variables} sent in chat

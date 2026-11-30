@@ -113,6 +113,23 @@ func TestNotifySounds(t *testing.T) {
 	}
 }
 
+// Repair chat sync asks the backend, which reports what happened.
+func TestRepairChatSyncRow(t *testing.T) {
+	st := newSlashTest(t, "citra")
+	u := st.u
+	u.ShowPage("help")
+	st.frame()
+	r := settingRowByKey(t, u, "repairsync")
+	if r.title != "Repair chat sync" || r.run == nil {
+		t.Fatalf("row %+v", r)
+	}
+	r.run()
+	st.frame()
+	if u.toastMsg.text == "" {
+		t.Fatal("repairing chat sync said nothing")
+	}
+}
+
 // Search finds the settings of pages inside a category, and a hit opens
 // the page it's on.
 func TestSettingsSearchSubPages(t *testing.T) {

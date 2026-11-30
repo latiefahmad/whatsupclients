@@ -35,6 +35,7 @@ const (
 	mentionAllID    = "@all"
 	mentionAdminID  = "@admin"
 	mentionCustomID = "@custom"
+	mentionGroupID  = "@group" // the group itself, as @admin: a GroupMention
 )
 
 // requestFocus focuses tag (an editor), or clears focus when nil, on the
@@ -381,6 +382,13 @@ func (u *UI) draftWith(txt string, mentions []mentionRef, chat string) model.Dra
 				addJID(id)
 			}
 			d.GroupPeople = append(d.GroupPeople, people)
+			continue
+		case mentionGroupID:
+			// The group mentions itself: the text says "@<group JID>",
+			// a GroupMention gives that the group's name.
+			if nameChat(at, mr.name) {
+				d.MentionChat = mr.name
+			}
 			continue
 		}
 		user := mr.jid

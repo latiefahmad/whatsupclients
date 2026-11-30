@@ -234,7 +234,10 @@ func TestSnippetOptions(t *testing.T) {
 	if in.Problem() != "" || in.Text("snippet") != "" {
 		t.Fatalf("save: %q", in.Problem())
 	}
-	if in, _ = Parse("/snippet Greeting", 17, nil, nil); in.Problem() == "" {
-		t.Fatal("a name without send or save ran")
+	// Without send or save the name belongs to the snippet option, so the
+	// command puts it in the message box instead of sending it.
+	in, _ = Parse("/snippet Greeting", 17, nil, nil)
+	if in.Problem() != "" || in.Text("action") != "" || in.Text("snippet") != "Greeting" {
+		t.Fatalf("fill: %+v (%q)", in, in.Problem())
 	}
 }
