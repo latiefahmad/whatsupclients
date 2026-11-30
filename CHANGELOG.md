@@ -44,10 +44,6 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
   menus open their choices in submenus, a chat's info panel has WhatsApp Web's
   media page, and New list is the same flow as New chat.
 
-## [v1.9.42] - 2026-11-29
-
-### ✨ New
-
 - **Locked chats** — lock a chat from its menu and it leaves the chat list, its
   search, the Media panel and the text of notifications, and waits in Locked
   chats. That page opens with the secret code you set on your phone, and locks
