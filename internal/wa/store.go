@@ -1095,7 +1095,8 @@ var chatQuery = fmt.Sprintf(`
 	SELECT c.jid, c.name, c.is_group, c.pinned, c.muted_until, c.archived, c.unread, c.last_ts, c.favorite,
 		c.mentioned, c.general, c.ephemeral, c.not_member, c.locked, c.reactions, m.id, m.sender_jid, m.sender_push, m.from_me, m.ts, m.kind, m.media, m.text, m.receipt,
 		m.revoked, m.revoked_by, m.restricted,
-		CASE WHEN m.media IN (%d, %d, %d, %d) OR instr(m.text, '@') > 0 OR m.kind = %d THEN m.raw_payload END,
+		CASE WHEN m.media IN (%d, %d, %d, %d) OR instr(m.text, '@') > 0 OR m.kind = %d OR (m.media = 0 AND m.text = '')
+			THEN m.raw_payload END,
 		CASE WHEN instr(m.text, '@') > 0 THEN m.edit_payload END
 	FROM wz_chats c
 	LEFT JOIN wz_messages m ON m.rowid = (

@@ -65,6 +65,7 @@ type Backend struct {
 
 	cliMu  sync.Mutex
 	cli    *whatsmeow.Client
+	calls  calls // the calls ringing (calls.go)
 	typing outgoingTyping
 
 	pairMu     sync.Mutex
@@ -900,6 +901,8 @@ func (b *Backend) handle(evt any) {
 
 	case *events.HistorySync:
 		b.onHistory(e)
+	case *events.CallOffer, *events.CallOfferNotice, *events.CallAccept, *events.CallReject, *events.CallTerminate:
+		b.onCall(e)
 	case *events.Message:
 		b.onMessage(e)
 		b.caughtUpTo(e.Info.ID)
@@ -1016,6 +1019,7 @@ func (b *Backend) handle(evt any) {
 		}
 		b.onStickerAppState(e)
 		b.onChatLockAppState(e)
+		b.onCallLogAppState(e)
 	case *events.UserStatusMute:
 		b.onStatusMute(e)
 
@@ -1567,7 +1571,7 @@ func (b *Backend) apply(info *types.MessageInfo, p parsed) {
 			return
 		}
 		if !p.msg.FromMe {
-			isNew = !seen && p.msg.Kind != model.KindWaiting // counted once resolved, below
+			isNew = !seen && p.msg.Kind != model.KindWaiting && !p.quiet // counted once resolved, below
 		} else if p.msg.Media == model.MediaSticker {
 			if _, blob := rawMedia(p.msg.rawPayload); blob != nil {
 				b.recentSticker(blob, p.msg.Time, "", "") // sent from another device
@@ -1816,6 +1820,9 @@ func (b *Backend) onHistory(e *events.HistorySync) {
 		return
 	}
 	b.onRecentStickers(data.GetRecentStickers())
+	for _, r := range data.GetCallLogRecords() {
+		b.onCallRecord(r)
+	}
 	sounds := false
 	for _, cd := range convs {
 		for _, m := range cd.msgs {

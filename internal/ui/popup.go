@@ -262,6 +262,11 @@ func (u *UI) messageMenuItems(c *model.Chat, m *model.Message) []menuItem {
 	b := u.backend
 	var items []menuItem
 	add := func(it menuItem) { items = append(items, it) }
+	if m.Call != nil {
+		// A call: nothing to act on (the phone only deletes it).
+		add(menuItem{key: "delete", ic: icDelete, label: "Delete", run: func() { u.confirmDelete([]*model.Message{m}) }})
+		return items
+	}
 	if m.Kind == model.KindWaiting {
 		// Nothing came to act on yet. A waiting one can be asked for again:
 		// your phone sent nothing while the chat's Restricted chat was on.
@@ -355,7 +360,7 @@ func (u *UI) messageMenuItems(c *model.Chat, m *model.Message) []menuItem {
 
 // canReact reports whether m, in chat chatID, takes reactions.
 func canReact(chatID string, m *model.Message) bool {
-	return m.Kind != model.KindDeleted && m.Kind != model.KindWaiting
+	return m.Kind != model.KindDeleted && m.Kind != model.KindWaiting && m.Call == nil
 }
 
 func canSave(m *model.Message) bool {

@@ -929,7 +929,7 @@ func (u *UI) layoutMeta(gtx C, m *model.Message, col color.NRGBA, tickCol *color
 	}
 	children = append(children, layout.Rigid(u.label(12.5, m.Time.Format("15:04"), col).Layout))
 	// A channel's updates have no receipts: only one still going shows.
-	if m.FromMe && m.Kind != model.KindDeleted &&
+	if m.FromMe && m.Kind != model.KindDeleted && m.Call == nil &&
 		(!isChannelID(m.ChatID) || m.Receipt == model.Pending || m.Receipt == model.Failed) {
 		ic, tc := receiptIcon(m.Receipt, u.pal, true)
 		if m.Receipt != model.Read && m.Receipt != model.Failed {
@@ -1013,7 +1013,9 @@ func (u *UI) layoutBubble(gtx C, c *model.Chat, m *model.Message, tail bool, max
 	isImg := m.Kind == model.KindImage
 	// An unopened view once message is a card, framed like a picture.
 	voCard := m.Kind == model.KindViewOnce && !m.Opened
-	framed := isImg || voCard
+	// So is a call (calls.go).
+	callCard := m.Call != nil && m.Kind == model.KindText
+	framed := isImg || voCard || callCard
 	footerText, buttons := m.Footer, m.Buttons
 	if m.Kind == model.KindDeleted || m.Kind == model.KindUnsupported || m.Kind == model.KindWaiting {
 		footerText, buttons = "", nil
@@ -1133,6 +1135,10 @@ func (u *UI) layoutBubble(gtx C, c *model.Chat, m *model.Message, tail bool, max
 	case voCard:
 		text, textInset = "", gtx.Dp(6)
 		voc = record(cgtx, func(gtx C) D { return u.layoutViewOnceCard(gtx, m, 0, meta.size, bg, secondary) })
+		contentW = max(contentW, voc.size.X)
+	case callCard:
+		text, textInset = "", gtx.Dp(6)
+		voc = record(cgtx, func(gtx C) D { return u.layoutCallCard(gtx, m, 0, meta.size, bg, textCol, secondary) })
 		contentW = max(contentW, voc.size.X)
 	case m.Kind == model.KindViewOnce:
 		text, textCol, italic = u.viewOnceText(gtx, m), secondary, true
@@ -1258,7 +1264,11 @@ func (u *UI) layoutBubble(gtx C, c *model.Chat, m *model.Message, tail bool, max
 		}
 	}
 	if voc.size.X > 0 && voc.size.X < contentW {
-		voc = record(cgtx, func(gtx C) D { return u.layoutViewOnceCard(gtx, m, contentW, meta.size, bg, secondary) })
+		if callCard {
+			voc = record(cgtx, func(gtx C) D { return u.layoutCallCard(gtx, m, contentW, meta.size, bg, textCol, secondary) })
+		} else {
+			voc = record(cgtx, func(gtx C) D { return u.layoutViewOnceCard(gtx, m, contentW, meta.size, bg, secondary) })
+		}
 	}
 	if voClicked {
 		size := voc.size

@@ -31,6 +31,9 @@ type parsed struct {
 	pinUntil  int64     // when the pin ends, in unix seconds, 0 for never
 	vote      *vote     // a vote in a poll or an answer to an event
 	event     *eventDef // an edit of an event
+	// quiet is set on a message that neither counts as unread nor
+	// notifies: a call answered, or one a sync brought (calls.go).
+	quiet bool
 	// cancelReq is a location request taken back (locrequest.go).
 	cancelReq bool
 
@@ -48,12 +51,13 @@ type content struct {
 	media    model.Media
 	duration int
 	thumb    []byte
-	round    bool          // a video note (ptvMessage)
-	inner    proto.Message // the media message, which downloading the media takes
-	lottie   bool          // a Lottie sticker (application/was)
-	sound    bool          // a sticker with a sound (audiosticker.go)
-	locReq   bool          // a request for your location (locrequest.go)
-	bg       uint32        // ARGB background of a text status
+	round    bool                  // a video note (ptvMessage)
+	inner    proto.Message         // the media message, which downloading the media takes
+	lottie   bool                  // a Lottie sticker (application/was)
+	sound    bool                  // a sticker with a sound (audiosticker.go)
+	locReq   bool                  // a request for your location (locrequest.go)
+	call     *waE2E.CallLogMessage // a call (calls.go)
+	bg       uint32                // ARGB background of a text status
 	ctx      *waE2E.ContextInfo
 	buttons  *buttonsInfo // footer and buttons of business messages
 	file     fileInfo     // documents and audio
@@ -313,6 +317,8 @@ func describe(m *waE2E.Message) content {
 		return c
 	case m.GetRequestLocationMessage() != nil:
 		return content{locReq: true, ctx: m.GetRequestLocationMessage().GetContextInfo()}
+	case m.GetCallLogMesssage() != nil:
+		return content{call: m.GetCallLogMesssage()}
 	case m.GetLocationMessage() != nil:
 		e := m.GetLocationMessage()
 		return content{text: e.GetName(), media: model.MediaLocation, thumb: e.GetJPEGThumbnail(), ctx: e.GetContextInfo(),
@@ -564,7 +570,7 @@ func (b *Backend) parse(ctx context.Context, evt *events.Message) (p parsed, ok 
 		if c.media != model.MediaImage && c.media != model.MediaVideo && c.media != model.MediaVoice {
 			c.media = model.MediaNone
 		}
-	} else if c.text == "" && c.media == model.MediaNone && c.buttons.empty() && c.mention == nil && !c.locReq {
+	} else if c.text == "" && c.media == model.MediaNone && c.buttons.empty() && c.mention == nil && !c.locReq && c.call == nil {
 		if !hasContent(m) {
 			return p, false
 		}
@@ -579,6 +585,9 @@ func (b *Backend) parse(ctx context.Context, evt *events.Message) (p parsed, ok 
 	msg.Round = c.round
 	msg.Sound = c.sound
 	msg.LocationRequest = c.locReq
+	if c.call != nil {
+		msg.Call = callOf(c.call, chat.String())
+	}
 	msg.Duration = c.duration
 	msg.FromMe = evt.Info.IsFromMe
 	msg.Text = c.text
