@@ -88,6 +88,24 @@ func (b *Backend) ManageGroup(r model.GroupRequest) {
 		info.AdminsAdd = r.On
 	case model.GroupApproval:
 		info.Approval = r.On
+	case model.GroupReactions:
+		if c := b.chat(r.ChatID); c != nil {
+			c.Reactions = slices.Clone(r.Reactions)
+			b.emitChat(c.ID)
+		}
+	case model.GroupShareMode:
+		info.AdminsShare, info.ShareKnown = r.On, true
+	case model.GroupMemberLabel:
+		label := strings.TrimSpace(r.Text)
+		if rs := []rune(label); len(rs) > model.MemberLabelMax {
+			label = string(rs[:model.MemberLabelMax])
+		}
+		for i := range info.Members {
+			if info.Members[i].Me {
+				info.Members[i].Label, info.Members[i].ShowAdmin = label, r.ShowAdmin
+				b.emit(model.LabelEvent{ChatID: r.ChatID, Members: []string{info.Members[i].ID}, Label: label, ShowAdmin: r.ShowAdmin})
+			}
+		}
 	case model.GroupLink:
 		if r.On {
 			b.linkResets++

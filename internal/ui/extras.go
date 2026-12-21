@@ -53,6 +53,8 @@ func (u *UI) loadExtras() {
 	}
 	u.keepDeleted = extraOn(b, model.PrefKeepDeleted)
 	u.viewOnceReplay = extraOn(b, model.PrefViewOnceReplay)
+	u.premiumStickers = extraOn(b, model.PrefPremiumStickers)
+	u.sendPremium = extraOn(b, model.PrefSendPremium)
 	u.grayCmds = map[string]bool{}
 	for _, c := range command.All {
 		if c.Gray && extraOn(b, grayCmdPref(c.Name)) {
@@ -144,6 +146,11 @@ func (u *UI) extrasSettings() []settingsSection {
 				&u.extendedMentions, nil),
 		}, note: "Make custom mentions from a group's ⋮ menu or its info. They're kept on this computer, for this account."},
 		u.privacyExtras(),
+		{title: "Stickers", rows: []settingRow{
+			u.extraToggle(model.PrefPremiumStickers, "Premium stickers",
+				"Add a diamond to the sticker picker that sends your stickers as premium while it's on: people without premium can't save them. They don't get a premium sticker's effect, which is part of its file",
+				&u.premiumStickers, nil),
+		}},
 		{title: "Photos", rows: []settingRow{
 			u.extraToggle(prefRawPhotos, "Raw quality", "Offer Raw when sending photos: JPEG and PNG files go as they are, not scaled or compressed",
 				&u.rawPhotos, func() {

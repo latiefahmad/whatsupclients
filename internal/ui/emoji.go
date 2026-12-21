@@ -77,9 +77,10 @@ type pickMode int
 const (
 	pickComposer pickMode = iota
 	pickReaction
-	pickMedia    // an emoji or sticker to put on a photo in the send view
-	pickAudience // an audience of your own's emoji (statusprivacy.go)
-	pickStatus   // an emoji for the text status being written (statuspost.go)
+	pickMedia         // an emoji or sticker to put on a photo in the send view
+	pickAudience      // an audience of your own's emoji (statusprivacy.go)
+	pickStatus        // an emoji for the text status being written (statuspost.go)
+	pickGroupReaction // one of a group's default reactions (infopages.go)
 )
 
 type pickTab int
@@ -128,6 +129,7 @@ type emojiPicker struct {
 	packsOK     bool                        // packs is loaded
 	packSt      map[string][]*model.Message // their stickers, by pack, once shown
 	tabScroll   int                         // px the sticker tabs are scrolled sideways
+	tabSeek     bool                        // scroll them to the open one
 	lastTab     string                      // prefStickerTab, read once
 	lastTabOK   bool
 
@@ -160,7 +162,7 @@ func (u *UI) openPicker(mode pickMode, target *model.Message) {
 	e.list.Axis = layout.Vertical
 	e.list.Position = layout.Position{}
 	e.catSel, e.underline, e.tabSel = switcher[int]{}, follower{}, switcher[pickTab]{} // no sliding from last time
-	e.stickerSel, e.stickerLine = switcher[int]{}, follower{}
+	e.stickerSel, e.stickerLine, e.tabSeek = switcher[int]{}, follower{}, true
 	e.tones = toneMenu{}
 	if e.tab == tabSticker {
 		e.stickerSet = u.lastStickerSet()
@@ -213,6 +215,10 @@ func (u *UI) pickEmoji(ch string) {
 		return
 	case pickAudience:
 		u.status.privacy.emoji = ch
+		u.closePicker()
+		return
+	case pickGroupReaction:
+		u.info.reactions.set(ch)
 		u.closePicker()
 		return
 	}
@@ -648,7 +654,7 @@ func (u *UI) lastStickerSet() model.StickerSet {
 // openStickerSet opens a tab of the sticker tab and remembers it.
 func (u *UI) openStickerSet(set model.StickerSet) {
 	e := &u.picker
-	e.stickerSet = set
+	e.stickerSet, e.tabSeek = set, true
 	e.list.Position = layout.Position{}
 	name := "recent"
 	switch {

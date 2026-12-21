@@ -220,3 +220,71 @@ func TestSelfInfo(t *testing.T) {
 		t.Errorf("%d rows for yourself and %d for someone else, want 3 fewer", self, other)
 	}
 }
+
+// TestGroupReactionsPage changes a group's default reactions: a click on
+// one picks another for its place, Save sends them, the reaction bar
+// offers them, and Reset brings WhatsApp's back.
+func TestGroupReactionsPage(t *testing.T) {
+	it := newInfoTest(t, "work")
+	u := it.u
+	it.click("info:reactions")
+	if u.info.sub != infoReactions {
+		t.Fatalf("Group reactions opened page %q", u.info.sub)
+	}
+	it.click("greact:0")
+	if !u.picker.open || u.picker.mode != pickGroupReaction {
+		t.Fatalf("a reaction's click opened picker %v (mode %v)", u.picker.open, u.picker.mode)
+	}
+	u.pickEmoji("🔥")
+	it.frame()
+	if u.picker.open || u.info.reactions.draft[0] != "🔥" {
+		t.Fatalf("picked into %q, picker open %v", u.info.reactions.draft, u.picker.open)
+	}
+	it.click("greact:save")
+	it.frame()
+	want := []string{"🔥", "❤️", "😂", "😮", "😢", "🙏"}
+	if got := u.chatByID("work").Reactions; !slices.Equal(got, want) {
+		t.Fatalf("saved %q, want %q", got, want)
+	}
+	if u.info.reactions.draft != nil {
+		t.Errorf("draft %q kept after saving", u.info.reactions.draft)
+	}
+	if got := u.barReactions(&model.Message{ChatID: "work"}); !slices.Equal(got, want) {
+		t.Errorf("reaction bar offers %q", got)
+	}
+	it.click("greact:reset")
+	it.frame()
+	if got := u.chatByID("work").Reactions; got != nil {
+		t.Errorf("reactions %q after Reset", got)
+	}
+}
+
+// TestGroupReactionsLocked: in a group that lets only admins edit its
+// settings, a member who isn't one can't change its reactions or its theme
+// for everyone, and is told why; an admin can.
+func TestGroupReactionsLocked(t *testing.T) {
+	it := newInfoTest(t, "work")
+	u := it.u
+	locked := &model.ChatInfo{ID: "work", IsGroup: true, Locked: true,
+		Members: []model.Member{{ID: "me@lid", Me: true}, {ID: "andre@lid", Admin: true}}}
+	u.conv.members, u.conv.membersFor = locked, "work"
+	it.click("info:reactions")
+	it.click("greact:0")
+	if u.picker.open || !u.dialog.isOpen() {
+		t.Fatalf("a member changed a locked group's reactions: picker %v, dialog %v", u.picker.open, u.dialog.isOpen())
+	}
+	u.closeDialog()
+	if u.mayShareTheme(u.chatByID("work")) || !u.dialog.isOpen() {
+		t.Error("a member may set a locked group's theme for everyone")
+	}
+	u.closeDialog()
+	it.frame()
+	locked.Members[0].Admin = true
+	it.click("greact:0")
+	if !u.picker.open || u.picker.mode != pickGroupReaction {
+		t.Errorf("an admin can't change a locked group's reactions")
+	}
+	if !u.mayShareTheme(u.chatByID("work")) {
+		t.Error("an admin may not set a locked group's theme")
+	}
+}

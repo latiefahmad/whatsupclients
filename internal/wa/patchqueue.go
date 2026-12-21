@@ -28,11 +28,19 @@ type pendingPatch struct {
 	Value []byte `json:"value,omitempty"`
 }
 
-// maxPendingPerCollection bounds what one collection may keep. A collection
-// whose snapshot never verifies can't accept a single patch, so without a
-// bound every delete and edit piles up for as long as the app runs, and the
-// queue is rewritten in full each time.
-const maxPendingPerCollection = 200
+// maxPendingPerCollection bounds what one collection may keep, in
+// mutations. A collection whose snapshot never verifies can't accept a
+// single patch, so without a bound every delete and edit piles up for as
+// long as the app runs, and the queue is rewritten in full each time. The
+// bound is generous on purpose: deletions now travel batched (100 per
+// patch), and a bulk delete of a few thousand messages must fit whole —
+// at the old bound of 200, everything past the first 200 deletions of a
+// bulk delete was silently dropped while the phone kept its copies.
+const maxPendingPerCollection = 10000
+
+// drainBatchSize bounds one patch when the queue is resent, so a long
+// backlog goes out as a few patches instead of one enormous one.
+const drainBatchSize = 200
 
 // patchQueue keeps the changes a send refused, oldest first, and sends them
 // once their collection syncs again.
@@ -48,6 +56,13 @@ func (b *Backend) enqueuePatch(p appstate.PatchInfo) {
 		return
 	}
 	b.patches.mu.Lock()
+	before := 0
+	for _, q := range b.patches.pending {
+		if q.Name == string(p.Type) {
+			before++
+		}
+	}
+	added := 0
 	for _, m := range p.Mutations {
 		dup := false
 		for _, have := range b.patches.pending {
@@ -66,6 +81,7 @@ func (b *Backend) enqueuePatch(p appstate.PatchInfo) {
 			}
 		}
 		b.patches.pending = append(b.patches.pending, q)
+		added++
 	}
 	trimmed := trimCollection(b.patches.pending, string(p.Type), maxPendingPerCollection)
 	b.patches.pending = trimmed
@@ -77,6 +93,9 @@ func (b *Backend) enqueuePatch(p appstate.PatchInfo) {
 	}
 	b.patches.mu.Unlock()
 	b.savePatches()
+	if dropped := before + added - n; dropped > 0 {
+		b.log.Warnf("app state %s pending queue full: dropped %d oldest change(s)", p.Type, dropped)
+	}
 	b.log.Infof("kept app state change for later: %s (%d waiting)", p.Type, n)
 }
 
@@ -180,7 +199,14 @@ func (b *Backend) drainPatches(name appstate.WAPatchName) {
 		muts = append(muts, m)
 	}
 	b.log.Infof("resending %d app state change(s) for %s", len(muts), name)
-	b.sendAppState(appstate.PatchInfo{Type: name, Mutations: muts})
+	// In chunks, not one enormous patch: a long backlog (a bulk delete
+	// made while the collection was broken) goes out as a few sends the
+	// server can take, each one re-queued on its own if it fails.
+	for len(muts) > 0 {
+		n := min(len(muts), drainBatchSize)
+		b.sendAppState(appstate.PatchInfo{Type: name, Mutations: muts[:n]})
+		muts = muts[n:]
+	}
 }
 
 // savePatches stores the queue, so a change survives a restart.

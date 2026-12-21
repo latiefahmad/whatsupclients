@@ -38,6 +38,7 @@ const (
 	dialogLockCode  // Chat lock's secret code (chatlock.go)
 	dialogSync      // the history sync's progress (syncprogress.go)
 	dialogShortcuts // Keyboard shortcuts (settingsdetail.go)
+	dialogMemberTag // your member tag in a group (membertag.go)
 )
 
 type dialogButton struct {
@@ -72,9 +73,12 @@ type dialogState struct {
 	// shareText makes it the picker of a share link with no number
 	// (applink.go): the chat picked opens with the text in its composer.
 	shareText string
-	addTo     string   // the group to add the picked people to
-	members   []string // addTo's members, left out of the list
-	fwd       []*model.Message
+	addTo     string // the group to add the picked people to
+	// shareHistory shares the group's recent messages with them
+	// (grouphistorysend.go's Share recent messages).
+	shareHistory bool
+	members      []string // addTo's members, left out of the list
+	fwd          []*model.Message
 	// mentionFor makes it the editor of a custom mention of that group
 	// (custommention.go): a name, then the members it mentions, in listName
 	// and picked. mentionEdit is the one being changed, "" for a new one.
@@ -141,16 +145,14 @@ func (u *UI) confirmDelete(msgs []*model.Message) {
 	var buttons []dialogButton
 	if everyone {
 		buttons = append(buttons, dialogButton{label: "Delete for everyone", danger: true, run: func() {
-			for _, m := range msgs {
-				b.Delete(m, true)
-			}
+			b.DeleteMany(msgs, true)
 			u.endSelect()
 		}})
 	}
 	buttons = append(buttons, dialogButton{label: "Delete for me", danger: !everyone, run: func() {
-		for _, m := range msgs {
-			b.Delete(m, false)
-		}
+		// One batched sync, not a send per message: hundreds of competing
+		// patch sends used to break chat sync for the whole collection.
+		b.DeleteMany(msgs, false)
 		u.endSelect()
 	}})
 	u.confirm(title, "", buttons...)
@@ -235,6 +237,8 @@ func (u *UI) layoutDialog(gtx C) {
 		panel = record(gtx, u.syncPanel)
 	case dialogShortcuts:
 		panel = record(gtx, u.shortcutsPanel)
+	case dialogMemberTag:
+		panel = record(gtx, u.memberTagPanel)
 	}
 	x, y := (sz.X-panel.size.X)/2, (sz.Y-panel.size.Y)/2
 	r := gtx.Dp(16)
@@ -403,12 +407,17 @@ func (u *UI) forwardPanel(gtx C) D {
 	if u.btn("fwd:delmention").Clicked(gtx) && d.isOpen() && d.mentionEdit != "" {
 		u.confirmDeleteCustomMention(d.mentionFor, d.mentionEdit)
 	}
+	if d.addTo != "" && u.btn("fwd:sharehist").Clicked(gtx) {
+		d.shareHistory = !d.shareHistory
+	}
 	sent := u.btn("fwd:send").Clicked(gtx) && d.isOpen()
 	if sent && d.mentionFor != "" {
 		u.saveCustomMention(d)
 	} else if sent && len(d.picked) > 0 {
 		if d.addTo != "" {
-			u.addMembers(d.addTo, d.picked)
+			// Ticked is sent even if the group since let only admins share:
+			// the backend checks and says why it didn't share.
+			u.addMembers(d.addTo, d.picked, d.shareHistory)
 		} else if d.share != "" {
 			for _, id := range d.picked {
 				m := u.backend.SendContacts(id, []string{d.share})
@@ -530,6 +539,22 @@ func (u *UI) forwardPanel(gtx C) D {
 			}
 			return layout.Inset{Left: 16, Right: 16, Bottom: 8}.Layout(gtx, func(gtx C) D {
 				return u.searchField(gtx, &d.search, hint)
+			})
+		}),
+		layout.Rigid(func(gtx C) D {
+			if d.addTo == "" || !u.canShareHistory(d.addTo) {
+				return D{}
+			}
+			// Adding people can share the group's recent messages with
+			// them, as WhatsApp's phones offer (grouphistorysend.go).
+			return layout.Inset{Left: 8, Right: 8, Bottom: 4}.Layout(gtx, func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return u.pollCheck(gtx, "fwd:sharehist", "Share recent messages", d.shareHistory) }),
+					layout.Rigid(func(gtx C) D {
+						return layout.Inset{Left: 16, Right: 16, Bottom: 4}.Layout(gtx,
+							u.label(13, "Up to 100 messages from the last 14 days. People whose WhatsApp can't show them yet won't see them.", p.TextSecondary, labelOpts{maxLines: 3}).Layout)
+					}),
+				)
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D {

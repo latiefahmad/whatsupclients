@@ -589,6 +589,7 @@ func (b *Backend) sendCopy(src *model.Message, chatID string, forwarded bool, re
 			// Only the sticker's file is uploaded again below.
 			dropSound(msg)
 		}
+		b.markPremium(msg.GetStickerMessage())
 	case raw.Media != model.MediaNone || raw.Kind == model.KindDeleted || raw.Text == "":
 		return false // media we can't resend
 	default:
@@ -791,6 +792,10 @@ func (b *Backend) messageKey(m *model.Message) (types.JID, *waCommon.MessageKey)
 
 // Delete implements model.Backend.
 func (b *Backend) Delete(m *model.Message, forEveryone bool) {
+	if !forEveryone {
+		b.deleteForMe([]*model.Message{m})
+		return
+	}
 	cli := b.connected()
 	if cli == nil {
 		return
@@ -825,25 +830,60 @@ func (b *Backend) Delete(m *model.Message, forEveryone bool) {
 		}()
 		return
 	}
-	_ = b.store.deleteMessage(ctx, m.ChatID, m.ID)
-	b.emit(model.DeletedEvent{ChatID: m.ChatID, IDs: []string{m.ID}})
-	b.emitChat(m.ChatID)
-	participant := "0"
-	if !m.FromMe && jid.Server == types.GroupServer {
-		participant = b.senderOf(m).String()
+}
+
+// DeleteMany implements model.Backend.
+func (b *Backend) DeleteMany(msgs []*model.Message, forEveryone bool) {
+	if forEveryone {
+		// A revoke is a message of its own, so these stay one by one.
+		for _, m := range msgs {
+			b.Delete(m, true)
+		}
+		return
 	}
-	patch := appstate.PatchInfo{
-		Type: appstate.WAPatchRegularHigh,
-		Mutations: []appstate.MutationInfo{{
+	b.deleteForMe(msgs)
+}
+
+// deleteBatchSize bounds one app state patch of deletions for me.
+const deleteBatchSize = 100
+
+// deleteForMe deletes msgs here and syncs the deletions to the phone as
+// batched patches, a chunk per send. One patch per message used to fire
+// hundreds of concurrent sends encoding competing patches from the same
+// version and hash, which is how a bulk delete broke the collection's
+// hash chain; and a full pending queue then dropped the rest. Batched
+// and serialized (sendAppStateNow), a bulk delete is a handful of sends
+// instead. Offline the deletions still apply here and queue for the
+// next connection, like a cleared chat.
+func (b *Backend) deleteForMe(msgs []*model.Message) {
+	muts := make([]appstate.MutationInfo, 0, len(msgs))
+	chats := map[string]bool{}
+	for _, m := range msgs {
+		_ = b.store.deleteMessage(b.ctx, m.ChatID, m.ID)
+		b.emit(model.DeletedEvent{ChatID: m.ChatID, IDs: []string{m.ID}})
+		chats[m.ChatID] = true
+		jid, _ := types.ParseJID(m.ChatID)
+		participant := "0"
+		if !m.FromMe && jid.Server == types.GroupServer {
+			participant = b.senderOf(m).String()
+		}
+		muts = append(muts, appstate.MutationInfo{
 			Index:   []string{appstate.IndexDeleteMessageForMe, jid.String(), m.ID, fromMeFlag(m.FromMe), participant},
 			Version: 3,
 			Value: &waSyncAction.SyncActionValue{DeleteMessageForMeAction: &waSyncAction.DeleteMessageForMeAction{
 				DeleteMedia:      proto.Bool(true),
 				MessageTimestamp: proto.Int64(m.Time.Unix()),
 			}},
-		}},
+		})
 	}
-	b.sendAppState(patch)
+	for c := range chats {
+		b.emitChat(c)
+	}
+	for len(muts) > 0 {
+		n := min(len(muts), deleteBatchSize)
+		b.sendAppState(appstate.PatchInfo{Type: appstate.WAPatchRegularHigh, Mutations: muts[:n]})
+		muts = muts[n:]
+	}
 }
 
 func fromMeFlag(fromMe bool) string {
@@ -862,21 +902,35 @@ func (b *Backend) sendAppState(patch appstate.PatchInfo) {
 // sendAppStateNow sends a patch and waits for it, so several patches go
 // one after the other.
 func (b *Backend) sendAppStateNow(cli *whatsmeow.Client, patch appstate.PatchInfo) {
+	// One send at a time (see appStateMu): concurrent sends encode
+	// competing patches from the same version and hash, and racing store
+	// updates from their conflict retries corrupt the local hash chain.
+	b.appStateMu.Lock()
+	defer b.appStateMu.Unlock()
+	if cli == nil || cli.Store == nil || cli.Store.AppState == nil {
+		// Nowhere to send it to yet (offline at startup, or no client):
+		// keep the change for the next connection, like a failed send.
+		b.enqueuePatch(patch)
+		return
+	}
 	// A collection with no state can't take a patch: the server starts one
 	// from a version whose records this device never had, so every send is
 	// answered 409 and its conflicting patches can't be applied either —
 	// "missing value MAC of previous SET operation". Keep the change instead
 	// of sending it into that.
-	if cli.Store != nil && cli.Store.AppState != nil {
+	{
 		v, hash, err := cli.Store.AppState.GetAppStateVersion(b.ctx, string(patch.Type))
 		// A version we can't read is as good as none: sending into that
 		// collection is answered 409 and the change is lost, so keep it.
 		if err != nil || (v == 0 && hash == ([128]byte{})) {
 			// Asking again can't help while the collection has no state, so
-			// once the queue is full the resend is skipped and no notice is
-			// repeated: the user was told, and the phone is the one holding
+			// once the queue is full the resend is skipped. The user is
+			// told once per refused batch (batches are chunks now, not
+			// one patch per message), and the phone is the one holding
 			// this collection's only copy.
 			if b.queueFull(string(patch.Type)) {
+				b.log.Warnf("app state %s queue is full; %d change(s) not kept", patch.Type, len(patch.Mutations))
+				b.emit(model.NoticeEvent{Text: "Too many changes are waiting to sync with your phone. Keep the phone online and unlocked so chat sync can repair."})
 				return
 			}
 			b.enqueuePatch(patch)
@@ -1278,9 +1332,9 @@ func (b *Backend) ClearChat(chatID string) {
 	_ = b.store.clearChat(b.ctx, chatID, 0)
 	b.emit(model.DeletedEvent{ChatID: chatID})
 	b.emitChat(chatID)
-	if b.connected() == nil {
-		return
-	}
+	// Sent (or queued for the next connection) even offline: clearing
+	// here must reach the phone eventually, like a deleted message. The
+	// old early return dropped the patch entirely when disconnected.
 	if ts.IsZero() {
 		ts = time.Now()
 	}
@@ -1315,9 +1369,8 @@ func (b *Backend) DeleteChat(chatID string) {
 	ts, key := b.lastKey(chatID)
 	_ = b.store.deleteChat(b.ctx, chatID, 0)
 	b.emitAllChats()
-	if b.connected() != nil {
-		b.sendAppState(appstate.BuildDeleteChat(jid, ts, key, true))
-	}
+	// Queued for the next connection when offline, as in ClearChat.
+	b.sendAppState(appstate.BuildDeleteChat(jid, ts, key, true))
 }
 
 // LeaveGroup implements model.Backend.
@@ -1337,10 +1390,33 @@ func (b *Backend) LeaveGroup(chatID string) {
 	}()
 }
 
-func (b *Backend) Pref(key string) string { return b.store.meta(b.ctx, "pref:"+key) }
+func (b *Backend) Pref(key string) string {
+	b.prefMu.Lock()
+	defer b.prefMu.Unlock()
+	if v, ok := b.prefs[key]; ok {
+		return v
+	}
+	v, err := b.store.metaErr(b.ctx, "pref:"+key)
+	if err != nil {
+		// Not kept: the next read tries the database again.
+		return v
+	}
+	if b.prefs == nil {
+		b.prefs = make(map[string]string)
+	}
+	b.prefs[key] = v
+	return v
+}
 
 func (b *Backend) SetPref(key, value string) {
-	_ = b.store.setMetaValue(b.ctx, "pref:"+key, value)
+	b.prefMu.Lock()
+	err := b.store.setMetaValue(b.ctx, "pref:"+key, value)
+	if err != nil {
+		delete(b.prefs, key)
+	} else if b.prefs != nil {
+		b.prefs[key] = value
+	}
+	b.prefMu.Unlock()
 	if key == model.PrefGhost {
 		if value == "on" {
 			b.ReportTyping("")

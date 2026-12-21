@@ -495,6 +495,8 @@ func demo(now time.Time) []*demoChat {
 		{ID: "arman", Name: "Arman Maulana", Presence: "last seen today at 08:12", Messages: []*model.Message{
 			sys(day(0, 7, 58), "Missed voice call", model.NoticeMissedCall),
 			txt(false, day(0, 8, 2), "Bro, are we still on for futsal tonight?"), {FromMe: true, Text: "Yep, 8 o'clock", Time: day(0, 8, 10), Receipt: model.Read, Reactions: reacts("👍")},
+			// Not decrypted yet: "Waiting for this message".
+			{Kind: model.KindWaiting, Restricted: true, Time: day(0, 8, 12)},
 			// Deleted for everyone, kept by Keep deleted messages.
 			{Text: "Bring 50k for the court, Saepul says he's not paying again 🙄", Time: day(0, 8, 14), Revoked: day(0, 8, 15)},
 			txt(false, day(0, 8, 15), "Sorry, wrong chat. See you at 8!"),

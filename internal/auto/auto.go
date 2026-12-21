@@ -970,6 +970,12 @@ func (a *Backend) Delete(m *model.Message, forEveryone bool) {
 	}
 }
 
+func (a *Backend) DeleteMany(msgs []*model.Message, forEveryone bool) {
+	if !forEveryone || !a.refused() {
+		a.Backend.DeleteMany(msgs, forEveryone)
+	}
+}
+
 func (a *Backend) PinMessage(m *model.Message, d time.Duration) {
 	if !a.refused() {
 		a.Backend.PinMessage(m, d)

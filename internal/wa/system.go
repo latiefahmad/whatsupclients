@@ -32,6 +32,11 @@ type stubType = waWeb.WebMessageInfo_StubType
 // clients note in the chat without a stub of their own: a number of ours.
 const stubChatTheme stubType = 100034
 
+// stubGroupReactions is a group's default reactions changed ("changed") or
+// reset ("reset"): WhatsApp's GROUP_CUSTOM_REACTIONS, newer than
+// hypermeow's protobufs.
+const stubGroupReactions stubType = 293
+
 // shownStubs are the stubs the chat shows; the others aren't stored.
 var shownStubs = map[stubType]bool{
 	waWeb.WebMessageInfo_GROUP_CREATE:                        true,
@@ -60,8 +65,10 @@ var shownStubs = map[stubType]bool{
 	waWeb.WebMessageInfo_CALL_MISSED_GROUP_VOICE:             true,
 	waWeb.WebMessageInfo_CALL_MISSED_GROUP_VIDEO:             true,
 	waWeb.WebMessageInfo_PINNED_MESSAGE_IN_CHAT:              true,
-	stubChatTheme:     true,
-	stubHistoryShared: true,
+	stubChatTheme:      true,
+	stubHistoryShared:  true,
+	stubGroupReactions: true,
+	waWeb.WebMessageInfo_CHANGE_LIMIT_SHARING: true,
 }
 
 // systemMsg makes a system message of chat: stub t with params, made by
@@ -172,6 +179,20 @@ func (b *Backend) putSystem(ctx context.Context, m storedMsg) {
 
 // liveSystem stores a live change of chat as stub t with params.
 func (b *Backend) liveSystem(ctx context.Context, chat string, at time.Time, actor types.JID, t stubType, params ...string) {
+	m := b.liveSystemMsg(ctx, chat, at, actor, t, params)
+	// Being added to a group can come both as the group's notification and
+	// as the join (onJoinedSystem), timed apart: show it once.
+	var dup int
+	_ = b.db.QueryRowContext(ctx, `SELECT 1 FROM wz_messages WHERE chat = ? AND kind = ? AND sender_jid = ?
+		AND raw_payload = ? AND ts BETWEEN ? AND ? AND id != ? LIMIT 1`, chat, int(model.KindSystem), m.senderJID,
+		m.rawPayload, m.Time.Unix()-120, m.Time.Unix()+120, m.ID).Scan(&dup)
+	if dup == 0 {
+		b.putSystem(ctx, m)
+	}
+}
+
+// liveSystemMsg makes the system message of a live change.
+func (b *Backend) liveSystemMsg(ctx context.Context, chat string, at time.Time, actor types.JID, t stubType, params []string) storedMsg {
 	if at.IsZero() {
 		at = b.now()
 	}
@@ -179,16 +200,7 @@ func (b *Backend) liveSystem(ctx context.Context, chat string, at time.Time, act
 		actor = b.canonical(ctx, actor)
 	}
 	fromMe := !actor.IsEmpty() && b.isMe(actor)
-	m := systemMsg(chat, systemID(chat, at, actor, t, params), at, actor, fromMe, t, params...)
-	// Being added to a group can come both as the group's notification and
-	// as the join (onJoinedSystem), timed apart: show it once.
-	var dup int
-	_ = b.db.QueryRowContext(ctx, `SELECT 1 FROM wz_messages WHERE chat = ? AND kind = ? AND sender_jid = ?
-		AND raw_payload = ? AND ts BETWEEN ? AND ? AND id != ? LIMIT 1`, chat, int(model.KindSystem), m.senderJID,
-		m.rawPayload, at.Unix()-120, at.Unix()+120, m.ID).Scan(&dup)
-	if dup == 0 {
-		b.putSystem(ctx, m)
-	}
+	return systemMsg(chat, systemID(chat, at, actor, t, params), at, actor, fromMe, t, params...)
 }
 
 // onGroupSystem records a group's changes as system messages.
@@ -200,12 +212,7 @@ func (b *Backend) onGroupSystem(ctx context.Context, e *events.GroupInfo) {
 	}
 	at := e.Timestamp
 	put := func(t stubType, params ...string) { b.liveSystem(ctx, chat, at, actor, t, params...) }
-	onOff := func(on bool) string {
-		if on {
-			return "on"
-		}
-		return "off"
-	}
+	onOff := onOffWord
 	if e.Name != nil {
 		put(waWeb.WebMessageInfo_GROUP_CHANGE_SUBJECT, e.Name.Name)
 	}
@@ -477,8 +484,33 @@ func (b *Backend) systemText(ctx context.Context, r rawMsg, t stubType, params [
 		return by("changed the chat theme", "The chat theme was changed"), 0
 	case stubHistoryShared:
 		return historySharedText(actor, params, object), 0
+	case stubGroupReactions:
+		if param(0) == "reset" {
+			return by("reset the default group reactions.", "The default group reactions were reset."), model.NoticeReactions
+		}
+		return by("changed the default group reactions.", "The default group reactions were changed."), model.NoticeReactions
+	case waWeb.WebMessageInfo_CHANGE_LIMIT_SHARING:
+		// "on" or "off" from a live change (limitSharingSystem).
+		switch param(0) {
+		case "on", "true", "1":
+			return by("turned on restricted chat.", "Restricted chat was turned on.") +
+				" Messages in this chat can only be sent and received on primary devices, so messages sent while it's on" +
+				" won't show on this device. They should show here once restricted chat is turned off.", model.NoticeRestricted
+		case "off", "false", "0":
+			return by("turned off restricted chat.", "Restricted chat was turned off.") +
+				" Messages sent while it was on should show here once your phone sends them.", model.NoticeRestricted
+		}
+		return by("changed restricted chat.", "Restricted chat was changed."), model.NoticeRestricted
 	}
 	return "", 0
+}
+
+// onOffWord is a setting's state as a system message's param ("on"/"off").
+func onOffWord(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
 }
 
 // sameJID reports whether two JID strings name the same person, ignoring

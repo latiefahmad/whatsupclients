@@ -3,6 +3,7 @@ package wa
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/polymorfa/hypermeow/appstate"
@@ -23,11 +24,23 @@ func TestShortHashDistinguishesStates(t *testing.T) {
 	}
 }
 
-// captureLogger keeps every formatted line, for a test to read back.
-type captureLogger struct{ lines []string }
+// captureLogger keeps every formatted line, for a test to read back. Sends
+// run on goroutines, so appends are locked and snapshot reads them back.
+type captureLogger struct {
+	mu    sync.Mutex
+	lines []string
+}
 
 func (l *captureLogger) add(f string, a ...any) {
+	l.mu.Lock()
 	l.lines = append(l.lines, fmt.Sprintf(f, a...))
+	l.mu.Unlock()
+}
+
+func (l *captureLogger) snapshot() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.lines...)
 }
 func (l *captureLogger) Warnf(f string, a ...any)  { l.add(f, a...) }
 func (l *captureLogger) Errorf(f string, a ...any) { l.add(f, a...) }

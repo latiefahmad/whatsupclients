@@ -40,7 +40,8 @@ const (
 	KindViewOnce
 	// KindWaiting is a message that came but couldn't be decrypted yet:
 	// "Waiting for this message", until its sender's phone sends it again
-	// and the message takes its place.
+	// and the message takes its place. One that came while the chat's
+	// Restricted chat was on has Restricted set.
 	KindWaiting
 	// KindSystem is a note about the chat rather than a message: "Alice
 	// added Bob", "Bob changed the group name", a missed call. It is drawn
@@ -61,6 +62,12 @@ const (
 	NoticeSecurity
 	// NoticeTimer is disappearing messages turned on or off.
 	NoticeTimer
+	// NoticeRestricted is Restricted chat turned on or off; its "Learn
+	// more" opens the chat's Restricted chat page.
+	NoticeRestricted
+	// NoticeReactions is a group's default reactions changed; its "View
+	// reactions" opens them.
+	NoticeReactions
 )
 
 // ButtonKind is what a message button does.
@@ -282,6 +289,10 @@ type Message struct {
 	// it: WhatsApp sends view once media only to the phone, so it shows
 	// once someone replies to it, which carries it along.
 	Opened, OnPhone bool
+	// Restricted is set on a message waiting (KindWaiting) because it came
+	// while the chat's Restricted chat was on: phones leave linked devices
+	// out then, and your phone sends it once Restricted chat is off.
+	Restricted bool
 	// LocationRequest is a request for the recipient's location
 	// (requestLocationMessage), which only the phone can answer, and
 	// RequestCanceled is set once its sender took it back.
@@ -593,9 +604,12 @@ type Chat struct {
 	// Locked is a chat locked on the phone (Chat lock): it shows only in
 	// Locked chats, which open with the secret code, and is left out of
 	// the list, its search and the notifications' text.
-	Locked   bool
-	Favorite bool
-	Self     bool // the "message yourself" chat
+	Locked bool
+	// Reactions are a group's own default reactions (the reaction bar's
+	// six), set by a member with WhatsApp Plus; empty means WhatsApp's.
+	Reactions []string
+	Favorite  bool
+	Self      bool // the "message yourself" chat
 	// General is a community's General chat, which shows a speech bubble
 	// while it has no picture.
 	General bool
@@ -916,6 +930,15 @@ type Member struct {
 	// Admin is set for SuperAdmin too, who is usually who made the group.
 	Admin, SuperAdmin bool
 	Me                bool
+	// Label is the member tag they gave themselves in the group ("QA"),
+	// shown under their name; "" for none.
+	Label string
+	// ShowAdmin is set when an admin turned on Show admin tag in chat:
+	// only then do their messages get the Admin pill (it's off by default).
+	ShowAdmin bool `json:",omitempty"`
+	// AltID is their other ID (the phone number's JID beside a LID), which
+	// their messages may carry as SenderID instead of ID.
+	AltID string `json:",omitempty"`
 }
 
 // ChatInfo is what the contact or group info panel shows.
@@ -943,6 +966,10 @@ type ChatInfo struct {
 	// members, and Approval that they approve who joins.
 	Announce, Locked    bool
 	AdminsAdd, Approval bool
+	// AdminsShare means only admins may share the group's recent messages
+	// with people they add (Send message history off). ShareKnown says
+	// whether the group's node said either way.
+	AdminsShare, ShareKnown bool
 	// LimitSharing is WhatsApp's Advanced chat privacy: nobody in the chat
 	// may export it or have its media saved to their phone automatically.
 	// LimitSharingSet is when it last changed (zero when never seen).
@@ -1375,6 +1402,8 @@ type LabelEvent struct {
 	ChatID  string
 	Members []string
 	Label   string
+	// ShowAdmin: they turned on Show admin tag in chat.
+	ShowAdmin bool
 }
 
 // InfoEvent reports that the info panel details of a chat changed.
@@ -1554,11 +1583,24 @@ const (
 	GroupAddMode
 	// GroupApproval makes admins approve new members (On), or not.
 	GroupApproval
+	// GroupShareMode lets only admins send the group's message history to
+	// people they add (On), or everyone.
+	GroupShareMode
 	// GroupName renames the group to Text.
 	GroupName
 	// GroupPhoto sets the group's picture to Photo (nil removes it).
 	GroupPhoto
+	// GroupMemberLabel sets your own member tag in the group to Text (at
+	// most MemberLabelMax characters; "" removes it). Any member may.
+	GroupMemberLabel
+	// GroupReactions sets the group's default reactions to Reactions (up
+	// to six emoji; none brings WhatsApp's back).
+	GroupReactions
 )
+
+// MemberLabelMax is how many characters a member tag takes, as WhatsApp's
+// clients count them.
+const MemberLabelMax = 30
 
 // GroupRequest is a change to a group you administer (Backend.ManageGroup).
 type GroupRequest struct {
@@ -1574,6 +1616,14 @@ type GroupRequest struct {
 	Invite  *GroupInvite
 	// Photo is a square JPEG, for GroupPhoto.
 	Photo []byte
+	// Reactions are the emoji of GroupReactions.
+	Reactions []string
+	// ShowAdmin, for GroupMemberLabel, turns on Show admin tag in chat:
+	// your messages show the Admin pill.
+	ShowAdmin bool
+	// ShareHistory, for GroupAdd, shares the group's recent messages with
+	// the people added (up to 100 from the last 14 days).
+	ShareHistory bool
 }
 
 // GroupInvite is an invitation to join a group, which WhatsApp hands out
@@ -1594,6 +1644,9 @@ type GroupEvent struct {
 	// Members is what happened to each member, for GroupAdd,
 	// GroupRemove, GroupPromote and GroupDemote.
 	Members []MemberResult
+	// Note is said with the result: for GroupAdd with ShareHistory, why
+	// the recent messages weren't shared, though the people were added.
+	Note string
 }
 
 // MemberResult is what a GroupRequest did to one member.
@@ -1755,6 +1808,18 @@ const PrefKeepDeleted = "keep_deleted"
 // and screenshots of it aren't blocked.
 const PrefViewOnceReplay = "view_once_replay"
 
+// PrefPremiumStickers is the Pref key of the "Premium stickers" extra
+// feature, on when "on": the sticker picker has a button that sets
+// PrefSendPremium, which does nothing without it.
+const PrefPremiumStickers = "premium_stickers"
+
+// PrefSendPremium is the Pref key of the sticker picker's premium button,
+// on when "on": every sticker sent from here, reactions and forwards too,
+// says it's a premium one, as those of WhatsApp's premium packs do. Phones
+// then show it as premium, and people without premium can't save it. It gets
+// no effect: a premium sticker's is in its file.
+const PrefSendPremium = "send_premium"
+
 // Pref keys of Settings > Chats > Media auto-download: whether media of
 // a kind downloads by itself.
 const (
@@ -1905,6 +1970,14 @@ type Backend interface {
 	Reactors(m *Message) []Reactor
 	// Delete deletes a message for you, or for everyone (your own messages).
 	Delete(m *Message, forEveryone bool)
+	// RequestAgain asks your phone again for a message still waiting
+	// (KindWaiting), such as one that came while Restricted chat was on.
+	// The phone's copy, if it sends one, replaces it.
+	RequestAgain(m *Message)
+	// DeleteMany deletes msgs at once. Deleting for you syncs as one
+	// batched change per chunk, not one change per message, so a bulk
+	// delete doesn't flood the phone with hundreds of competing sends.
+	DeleteMany(msgs []*Message, forEveryone bool)
 	// DeleteGroupStatus revokes a group status (kept with the statuses, not
 	// among chat messages), named by its group and ID. A command's { delete }
 	// routes here when its key names one rather than a stored message.

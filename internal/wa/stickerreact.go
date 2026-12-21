@@ -290,6 +290,8 @@ func (b *Backend) ReactSticker(m *model.Message, sticker *model.Message) {
 	if !ok {
 		return
 	}
+	premium := e.Premium // its own, which the recent sticker keeps
+	b.markPremium(e)
 	msg := stickerReactMessage(e, cli.BuildMessageKey(jid, b.senderOf(m), m.ID))
 	r := stickerReact{sid: cli.GenerateMessageID(), who: meVoter, ts: b.sendTime().UnixMilli(), lottie: e.GetIsLottie(),
 		payload: marshal(msg)}
@@ -326,7 +328,7 @@ func (b *Backend) ReactSticker(m *model.Message, sticker *model.Message) {
 		}
 		r.payload = marshal(msg) // sending may add to it
 		_ = b.store.putStickerReact(ctx, b.db, chat, m.ID, r)
-		b.recentSticker(marshal(e), time.Now(), chat, r.sid)
+		b.recentSticker(stickerRecord(e, premium), time.Now(), chat, r.sid)
 		takeBack()
 	}()
 }

@@ -33,6 +33,7 @@ const (
 	infoChanges    = "changes"
 	infoMentions   = "mentions"
 	infoMentioned  = "mentioned" // whom a message's @admin or custom mention notifies
+	infoReactions  = "reactions" // a group's default reactions
 )
 
 // openInfoSub shows one of the panel's pages.
@@ -51,6 +52,8 @@ func (u *UI) openInfoSub(sub string) {
 		u.info.admins = nil
 	case infoChanges:
 		u.info.changes = u.backend.MemberChanges(u.info.chatID)
+	case infoReactions:
+		u.info.reactions = reactionEdit{slot: -1}
 	}
 }
 
@@ -87,6 +90,8 @@ func infoSubTitle(sub string) string {
 		return "Member changes"
 	case infoMentions:
 		return "Custom mentions"
+	case infoReactions:
+		return "Group reactions"
 	}
 	return ""
 }
@@ -110,6 +115,8 @@ func (u *UI) infoSubRows(gtx C, c *model.Chat, info *model.ChatInfo) []layout.Wi
 		return u.customMentionPage(gtx, c, info)
 	case infoMentioned:
 		return u.mentionPeopleRows(gtx, info)
+	case infoReactions:
+		return u.groupReactionRows(gtx, c)
 	}
 	return nil
 }
@@ -285,20 +292,28 @@ func (u *UI) permRows(gtx C, c *model.Chat, info *model.ChatInfo) []layout.Widge
 	if u.btn("info:admins").Clicked(gtx) {
 		u.openInfoSub(infoAdmins)
 	}
-	return []layout.Widget{
+	rows := []layout.Widget{
 		u.infoSection("Members can:", false),
 		u.permRow(id, "edit", icEdit, "Edit group settings",
 			"This includes the name, icon, description, disappearing message timer, and the ability to pin, keep or unkeep messages.",
 			!info.Locked, set(model.GroupLock, !info.Locked)),
 		u.permRow(id, "send", icChats, "Send new messages", "", !info.Announce, set(model.GroupAnnounce, !info.Announce)),
 		u.permRow(id, "addmembers", icPersonAdd, "Add other members", "", !info.AdminsAdd, set(model.GroupAddMode, !info.AdminsAdd)),
+	}
+	if info.ShareKnown {
+		// Send message history: whether members may share the group's
+		// recent messages with the people they add (wa/sharemode.go).
+		rows = append(rows, u.permRow(id, "history", icSchedule, "Send message history",
+			"Past messages can be sent to new members.", !info.AdminsShare, set(model.GroupShareMode, !info.AdminsShare)))
+	}
+	return append(rows,
 		u.infoSection("Admins can:", false),
 		u.permRow(id, "approve", icPersonAddFill, "Approve new members",
 			"When turned on, admins must approve anyone who wants to join this group.",
 			info.Approval, set(model.GroupApproval, !info.Approval)),
 		u.infoSection("Group admins", false),
 		u.infoItem("admins", listItem{ic: icGroupAdmins, title: "Edit group admins", sub: adminNames(info)}),
-	}
+	)
 }
 
 // permRow is a permission of group id with its switch.
@@ -315,16 +330,25 @@ func (u *UI) permRow(id, key string, ic *icon.Icon, title, sub string, on bool, 
 	}
 }
 
-// adminNames lists a group's admins.
+// adminNames lists a group's admins as WhatsApp Web does: by first name,
+// you last ("Agus, Andrian, Vivy, You").
 func adminNames(info *model.ChatInfo) string {
 	var names []string
+	me := false
 	for _, m := range info.Members {
 		switch {
 		case m.Me && m.Admin:
-			names = append(names, "You")
+			me = true
 		case m.Admin:
-			names = append(names, plainText(memberTitle(m)))
+			name := plainText(memberTitle(m))
+			if first, _, ok := strings.Cut(name, " "); ok && first != "" && !strings.HasPrefix(name, "+") {
+				name = first
+			}
+			names = append(names, name)
 		}
+	}
+	if me {
+		names = append(names, "You")
 	}
 	return strings.Join(names, ", ")
 }
@@ -623,11 +647,22 @@ func (u *UI) infoChatActions(gtx C, c *model.Chat, info *model.ChatInfo) {
 	if chat == nil {
 		chat = c
 	}
+	if clicked("media") {
+		u.openInfoSub(infoGallery)
+	}
+	if info.IsGroup && clicked("notif") { // a contact's has a switch instead
+		if ch := u.chatByID(c.ID); ch != nil {
+			u.openMuteMenu(ch)
+		}
+	}
 	if clicked("starred") {
 		u.openInfoSub(infoStarred)
 	}
 	if clicked("perms") {
 		u.openInfoSub(infoPerms)
+	}
+	if clicked("reactions") {
+		u.openInfoSub(infoReactions)
 	}
 	if clicked("mentions") {
 		u.openInfoSub(infoMentions)
@@ -651,10 +686,156 @@ func (u *UI) infoChatActions(gtx C, c *model.Chat, info *model.ChatInfo) {
 	if clicked("add") {
 		u.openAddMembers(chat)
 	}
-	if clicked("link") {
-		u.openInviteLink(c.ID)
-	}
 	if clicked("email") {
 		u.inviteByEmail(c.ID, name)
+	}
+}
+
+// reactionEdit is Group reactions being changed: a slot is picked, and the
+// emoji picker (pickGroupReaction) puts its choice there.
+type reactionEdit struct {
+	draft  []string // the six as changed, or nil while unchanged
+	slot   int      // the slot being picked for, or -1
+	saving bool     // a change is on its way
+}
+
+// set puts an emoji picked in the picker in the slot being picked for.
+func (r *reactionEdit) set(e string) {
+	if r.slot >= 0 && r.slot < len(r.draft) {
+		r.draft[r.slot] = e
+	}
+	r.slot = -1
+}
+
+// groupReactionRows is Group reactions: the six emoji the reaction bar
+// offers in the group, its own (Chat.Reactions, set with WhatsApp Plus) or
+// WhatsApp's. A click on one picks another for its place; Save sends them
+// and Reset brings WhatsApp's back.
+func (u *UI) groupReactionRows(gtx C, c *model.Chat) []layout.Widget {
+	p := u.pal
+	r := &u.info.reactions
+	if chat := u.chatByID(c.ID); chat != nil {
+		c = chat
+	}
+	custom := len(c.Reactions) > 0
+	allowed := u.editsGroup(c)
+	current := quickReactions
+	if custom {
+		current = c.Reactions
+	}
+	for i := range current {
+		if u.btn("greact:"+itoa(i)).Clicked(gtx) && !r.saving {
+			if !allowed {
+				u.inform("Only admins can change this", "Only group admins can change the default reactions in this group.")
+				continue
+			}
+			if r.draft == nil {
+				r.draft = slices.Clone(current)
+			}
+			r.slot = i
+			u.openPicker(pickGroupReaction, nil)
+		}
+	}
+	if !u.picker.open && r.slot >= 0 {
+		r.slot = -1 // the picker was closed without a pick
+	}
+	shown := current
+	if r.draft != nil {
+		shown = r.draft
+	}
+	if !allowed {
+		r.draft, r.slot = nil, -1 // the group was locked meanwhile
+	}
+	changed := r.draft != nil && !slices.Equal(r.draft, current)
+	send := func(list []string, done string) {
+		if slices.Equal(list, quickReactions) {
+			list = nil // WhatsApp's own: a reset
+		}
+		r.saving = true
+		chatID := c.ID
+		slashHost{u: u}.Group(model.GroupRequest{ChatID: chatID, Action: model.GroupReactions, Reactions: list}, func(ev model.GroupEvent) {
+			u.info.reactions.saving = false
+			if ev.Err != "" {
+				u.toast(ev.Err)
+				return
+			}
+			u.info.reactions.draft = nil
+			u.toast(done)
+		})
+	}
+	if u.btn("greact:save").Clicked(gtx) && changed && !r.saving {
+		send(r.draft, "Group reactions updated")
+	}
+	if u.btn("greact:reset").Clicked(gtx) && (custom || changed) && !r.saving && allowed {
+		if custom {
+			send(nil, "Group reactions reset")
+		} else {
+			r.draft = nil
+		}
+	}
+	what := "This group uses WhatsApp's default reactions."
+	if custom {
+		what = "This group uses its own default reactions. Everyone in it sees them first when reacting to a message."
+	}
+	how := "Click a reaction to choose another one in its place."
+	if !allowed {
+		how = "Only admins can change them: this group lets only admins edit its settings."
+	}
+	para := func(txt string, col color.NRGBA, size unit.Sp, top, bottom unit.Dp) layout.Widget {
+		return func(gtx C) D {
+			return layout.Inset{Left: infoPadX, Right: 24, Top: top, Bottom: bottom}.Layout(gtx, u.infoPara(txt, col, size))
+		}
+	}
+	return []layout.Widget{
+		func(gtx C) D {
+			defer u.emojiIn(emojiReactions)()
+			return layout.Inset{Top: 18, Bottom: 14}.Layout(gtx, func(gtx C) D {
+				pill := record(gtx, func(gtx C) D {
+					gtx.Constraints.Min = image.Point{}
+					return layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+						var cells []layout.FlexChild
+						for i, e := range shown {
+							cells = append(cells, layout.Rigid(func(gtx C) D {
+								c := u.btn("greact:" + itoa(i))
+								return clickable(gtx, c, func(gtx C) D {
+									sz := gtx.Dp(48)
+									h := u.hover(gtx, c)
+									if r.slot == i {
+										h = 1
+									}
+									if h > 0 {
+										fillCircle(gtx, image.Pt(sz/2, sz/2), sz/2, faded(p.Popup, h))
+									}
+									return centerIn(gtx, sz, u.label(26, e, p.Text).Layout)
+								})
+							}))
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, cells...)
+					})
+				})
+				x := max(0, (gtx.Constraints.Max.X-pill.size.X)/2)
+				fillRRect(gtx, image.Rectangle{Max: pill.size}.Add(image.Pt(x, 0)), pill.size.Y/2, p.PopupHover)
+				pill.at(gtx, x, 0)
+				return D{Size: image.Pt(gtx.Constraints.Max.X, pill.size.Y)}
+			})
+		},
+		para(what, p.TextSecondary, 14, 0, 6),
+		para(how, p.TextSecondary, 14, 0, 16),
+		func(gtx C) D {
+			if !allowed {
+				return D{}
+			}
+			return layout.Inset{Left: infoPadX, Right: 24, Bottom: 16}.Layout(gtx, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						return u.dialogButton(gtx, "greact:save", dialogButton{label: "Save", primary: true, disabled: !changed || r.saving})
+					}),
+					layout.Rigid(layout.Spacer{Width: 12}.Layout),
+					layout.Rigid(func(gtx C) D {
+						return u.dialogButton(gtx, "greact:reset", dialogButton{label: "Reset to default", disabled: !(custom || changed) || r.saving})
+					}),
+				)
+			})
+		},
 	}
 }

@@ -49,6 +49,8 @@ type UI struct {
 	dark bool
 	// doodles draws the wallpaper's doodles behind conversations.
 	doodles bool
+	// wallSwatches are the theme page's wallpaper swatches with doodles.
+	wallSwatches wallSwatches
 	// autoPhotos downloads pictures as they show (Settings > Chats);
 	// otherwise their thumbnails show until they're opened.
 	autoPhotos bool
@@ -180,6 +182,8 @@ type UI struct {
 
 	// rest stops animations while the user is idle (resting.go).
 	rest resting
+	// memberTag is the Add member tag dialog (membertag.go).
+	memberTag memberTagState
 
 	// Overlays: context menu, modal dialog, emoji picker, media viewer, toast.
 	ctx                     ctxMenu
@@ -236,7 +240,7 @@ type UI struct {
 	sched   schedState   // scheduled messages and the send button's menu (scheduled.go)
 	codes   shortcodes   // :emoji: shortcodes over the composer (shortcode.go)
 	// Extra features turned on (extras.go); slash commands are slash.on.
-	extendedMentions, rawPhotos, editHistory, keepDeleted, viewOnceReplay bool
+	extendedMentions, rawPhotos, editHistory, keepDeleted, viewOnceReplay, premiumStickers, sendPremium bool
 	// Custom mentions (custommention.go): each group's as read from its
 	// preference, and a count of the changes to them.
 	customMentions    map[string][]customMention
@@ -338,6 +342,7 @@ type UI struct {
 		pins                 pinState        // the banner's pinned messages (pins.go)
 		members              *model.ChatInfo // group members for @mentions
 		membersFor           string
+		admins               adminCache // members' admin pills (membertag.go)
 		// mentionHits' answer for one query.
 		hitsKey mentionHitsKey
 		hits    []model.Member
@@ -774,6 +779,7 @@ func (u *UI) layoutWindow(gtx C) D {
 	defer u.anims.endFrame()
 	defer u.follows.endFrame()
 	defer u.endFrameClicks()
+	defer u.endFrameSwatches()
 	defer u.memberColors.endFrame(u.backend)
 
 	sz := gtx.Constraints.Max
@@ -822,7 +828,7 @@ func (u *UI) layoutWindow(gtx C) D {
 	u.layoutGallery(gtx)
 	u.layoutViewer(gtx)
 	u.layoutPicView(gtx)
-	if u.picker.shown() && (u.picker.mode == pickReaction || u.picker.mode == pickMedia || u.picker.mode == pickAudience || u.picker.mode == pickStatus) {
+	if u.picker.shown() && (u.picker.mode == pickReaction || u.picker.mode == pickMedia || u.picker.mode == pickAudience || u.picker.mode == pickStatus || u.picker.mode == pickGroupReaction) {
 		u.layoutPicker(gtx, image.Point{}, gtx.Constraints.Max.X)
 	}
 	u.layoutReplies(gtx)
@@ -1430,6 +1436,7 @@ func (u *UI) applyEvents() {
 		case model.InfoEvent:
 			if u.conv.membersFor == e.ChatID {
 				u.conv.membersFor = ""
+				u.conv.admins = adminCache{} // a backend may hand out the same info, changed
 			}
 			if u.info.open && u.info.chatID == e.ChatID {
 				u.info.data = u.backend.Info(e.ChatID)
@@ -1462,6 +1469,16 @@ func (u *UI) applyEvents() {
 	}
 	if u.listsStale {
 		u.loadLists()
+	}
+	if u.memberTag.stale {
+		u.memberTag.stale = false
+		u.memberTagSync(u.memberTag.chatID)
+	}
+	if u.info.stale { // once for a batch of LabelEvents
+		u.info.stale = false
+		if u.info.open {
+			u.info.data = u.backend.Info(u.info.chatID)
+		}
 	}
 }
 
@@ -1851,6 +1868,22 @@ func (u *UI) ShowOverlay(name string, x, y int) {
 		}
 	case "usercmds", "usercmdadd", "usercmdpick":
 		u.showUserCommandPreview(name)
+	case "membertag", "membertagtyped", "membertaginfo":
+		// Your member tag in a group (-ochat work): its dialog, empty or with
+		// a tag typed, and the member list with the tags.
+		switch name {
+		case "membertaginfo":
+			u.openInfo(u.selected.ID)
+			u.info.anim.snap(true)
+			u.info.list.Position = layout.Position{First: 5} // the members
+			u.applyEvents()
+		default:
+			u.openMemberTag(u.selected.ID, "")
+			if name == "membertagtyped" {
+				u.memberTag.ed.SetText("test")
+			}
+			u.dialog.anim.snap(true)
+		}
 	case "graywarning":
 		u.ShowPage("gray")
 		for _, sec := range u.graySettings() {
@@ -2435,6 +2468,24 @@ func (u *UI) ShowOverlay(name string, x, y int) {
 		} else {
 			u.ctx = ctxMenu{kind: ctxChannelAdd, at: u.mouse}
 		}
+	case "groupreactions":
+		// Group reactions, of a group with its own (-ochat work).
+		if c := u.chatByID(u.selected.ID); c != nil {
+			c.Reactions = []string{"🇮🇱", "😡", "🥹", "😭", "⁉️", "🥺"}
+		}
+		u.openInfo(u.selected.ID)
+		u.info.anim.snap(true)
+		u.openInfoSub(infoReactions)
+		u.applyEvents()
+	case "groupreactionpick":
+		// Group reactions with its second being picked again (-ochat work).
+		u.openInfo(u.selected.ID)
+		u.info.anim.snap(true)
+		u.openInfoSub(infoReactions)
+		u.info.reactions = reactionEdit{draft: []string{"🔥", "❤️", "😂", "😮", "😢", "🙏"}, slot: 1}
+		u.openPicker(pickGroupReaction, nil)
+		u.picker.anim.snap(true)
+		u.applyEvents()
 	case "perms", "starred", "changes", "chatgallery", "restricted", "admins":
 		// The info panel's pages.
 		u.openInfo(u.selected.ID)

@@ -48,10 +48,20 @@ type Backend struct {
 	logf         *os.File
 	debugLog     bool // -debug: also record app state diagnostics
 
-	db        *sql.DB
-	store     msgStore
+	db    *sql.DB
+	store msgStore
+	// prefs holds the preferences read so far (Pref). The UI reads some
+	// every frame, and each read was a SQLite query on the UI goroutine.
+	prefMu    sync.Mutex
+	prefs     map[string]string
 	container *sqlstore.Container
 	patches   patchQueue // app state changes a send refused, sent again later
+	// appStateMu serializes app state sends. SendAppState encodes a patch
+	// from the version and hash it reads first, so two sends racing encode
+	// competing patches from the same base and corrupt the local hash
+	// chain (the bulk-delete storm that broke regular_high). One send at
+	// a time, in the order they were queued.
+	appStateMu sync.Mutex
 
 	cliMu  sync.Mutex
 	cli    *whatsmeow.Client
@@ -70,6 +80,7 @@ type Backend struct {
 	catchUp catchUp         // the missed messages' (catchup.go)
 
 	receiptQueue receiptQueue // the grouped receipts' (receipts.go)
+	asked        askedMsgs    // waiting messages asked of the phone (waiting.go)
 	// schedKick wakes runScheduled (schedule.go).
 	schedKick chan struct{}
 
@@ -87,12 +98,18 @@ type Backend struct {
 
 	labelMu sync.Mutex
 	labels  map[string]map[string]memberLabel // group JID → member → label (labels.go)
+	// labelGen counts wipes (under labelMu): a tag sent before one isn't kept.
+	labelGen uint64
 
 	openMu   sync.Mutex
 	openChat string // the chat Open was last called with, for avatar fetching
 
 	infoMu      sync.Mutex
 	infoFetched map[string]bool // info panels refreshed this session
+	// infoGen counts each chat's info fetches, and infoStored is the
+	// latest that stored its answer: an answer older than a stored one is
+	// dropped, though one whose later fetch failed is still kept.
+	infoGen, infoStored map[string]uint64
 	// chanMu guards the channels whose older posts are being fetched
 	// (olderBusy), and those whose first post is here (olderDone).
 	chanMu               sync.Mutex
@@ -554,9 +571,20 @@ func (b *Backend) wipeData() {
 	}
 	b.snippetMu.Lock()
 	defer b.snippetMu.Unlock()
+	// Under labelMu, so a member tag being saved goes before the wipe or
+	// sees it (sendMemberLabel's generation).
+	b.labelMu.Lock()
+	defer b.labelMu.Unlock()
+	b.labelGen++
+	b.labels = nil // member tags (labels.go)
+	// Under prefMu with the preferences kept in memory, so no read
+	// between the wipe and forgetting them keeps a wiped one.
+	b.prefMu.Lock()
 	if err := b.store.wipe(b.ctx, keep...); err != nil {
 		b.log.Errorf("wipe message store: %v", err)
 	}
+	clear(b.prefs)
+	b.prefMu.Unlock()
 	b.cleanSnippetMedia()
 	_ = os.RemoveAll(b.themeDir())
 }
@@ -838,6 +866,7 @@ func (b *Backend) handle(evt any) {
 			b.resyncAppStateOnce()
 			b.refreshChannels()
 			b.fetchThemes(ctx)
+			b.resumeWaiting(ctx)
 			// A change kept from an earlier attempt goes out as soon as the
 			// connection is back; the collection needn't sync first.
 			for _, name := range appstate.AllPatchNames {
@@ -1038,6 +1067,28 @@ func (b *Backend) handle(evt any) {
 		b.names.clear()
 		b.refreshChatNames()
 	case *events.GroupInfo:
+		for _, c := range e.UnknownChanges {
+			if c.Tag == "group_reaction_settings" {
+				list := reactionSettings(*c)
+				b.updateChat(e.JID, "reactions", joinReactions(list), false)
+				actor := types.EmptyJID
+				if e.Sender != nil {
+					actor = *e.Sender
+				}
+				b.reactionsSystem(ctx, e.JID, e.Timestamp, actor, list)
+				continue
+			}
+			if c.Tag == shareModeTag {
+				// Send message history changed: the info panel reads it.
+				b.infoMu.Lock()
+				delete(b.infoFetched, e.JID.String())
+				b.infoMu.Unlock()
+				b.emit(model.InfoEvent{ChatID: e.JID.String()})
+				continue
+			}
+			// A new group setting: log it whole.
+			b.log.Infof("group %s has an unknown change: %s", e.JID, c.String())
+		}
 		if len(e.Join) > 0 || len(e.Leave) > 0 {
 			b.store.updateMembers(ctx, e.JID.String(), e.Join, e.Leave)
 		}
@@ -1280,6 +1331,14 @@ func (b *Backend) resyncAppStateOnce() {
 	// that stored nothing (FetchAppState reports success either way). Its
 	// mark is dropped, so a later connect fetches it again.
 	reopened := false
+	// reopenNames are the collections the verdict above found without
+	// state (or without a finished pass). They are fetched below even
+	// when the again-only pass would skip them: a collection holding no
+	// state accepts no patch in either direction, so leaving it unfetched
+	// until a server notification happens to arrive is what kept
+	// regular_high stranded at version 0 (and its snapshot unfetched,
+	// tolerance patch or not) while every delete queued behind it.
+	reopenNames := map[appstate.WAPatchName]bool{}
 	if cli := b.client(); cli != nil {
 		for _, name := range appstate.AllPatchNames {
 			done := key + ":" + string(name)
@@ -1290,8 +1349,10 @@ func (b *Backend) resyncAppStateOnce() {
 				b.log.Warnf("app state %s was marked synced but has no state; resyncing it", name)
 				_ = b.store.setMetaValue(b.ctx, done, "")
 				reopened = true
+				reopenNames[name] = true
 			case resyncReopen:
 				reopened = true
+				reopenNames[name] = true
 			}
 		}
 	}
@@ -1313,7 +1374,7 @@ func (b *Backend) resyncAppStateOnce() {
 		if b.store.meta(b.ctx, done) != "" {
 			continue
 		}
-		if again && !slices.Contains(resyncAgain, name) {
+		if again && !slices.Contains(resyncAgain, name) && !reopenNames[name] {
 			continue
 		}
 		if err := cli.FetchAppState(b.ctx, name, true, false); err != nil {
@@ -1353,6 +1414,7 @@ func (b *Backend) onMessage(e *events.Message) {
 	}
 	b.noteTimer(ctx, e)
 	b.noteTheme(ctx, b.canonical(ctx, e.Info.Chat).String(), e)
+	b.noteWaitingAnswer(ctx, e)
 	p, ok := b.parse(ctx, e)
 	if !ok || p.target != "" {
 		// What came after "Waiting for this message" may show nothing.
@@ -1391,6 +1453,7 @@ func (b *Backend) dropWaiting(chat, id string) {
 // Its sender marks what isn't worth a placeholder (reactions, edits and
 // the like) decrypt-fail="hide".
 func (b *Backend) onUndecryptable(e *events.UndecryptableMessage) {
+	b.noteLostRevoke(e)
 	viewOnce := e.IsUnavailable && e.UnavailableType == events.UnavailableTypeViewOnce
 	if isStatus(e.Info.Chat) || isChannel(e.Info.Chat) || e.Info.Edit != types.EditAttributeEmpty ||
 		!viewOnce && e.DecryptFailMode == events.DecryptFailHide ||
@@ -1405,7 +1468,8 @@ func (b *Backend) onUndecryptable(e *events.UndecryptableMessage) {
 	if !viewOnce {
 		var p parsed
 		p.msg.Message = &model.Message{ID: e.Info.ID, ChatID: chat.String(), Kind: model.KindWaiting,
-			FromMe: e.Info.IsFromMe, Time: e.Info.Timestamp, Receipt: model.Sent}
+			FromMe: e.Info.IsFromMe, Time: e.Info.Timestamp, Receipt: model.Sent,
+			Restricted: e.IsUnavailable && e.UnavailableType == unavailableSenderDrop}
 		p.msg.senderJID = e.Info.Sender.ToNonAD().String()
 		p.msg.senderPush = e.Info.PushName
 		b.apply(&e.Info, p)
@@ -1437,6 +1501,7 @@ func (b *Backend) apply(info *types.MessageInfo, p parsed) {
 	switch {
 	case p.revoke:
 		b.revoke(ctx, chat, p)
+		b.forgetLostRevoke(ctx, chat, info.ID)
 	case p.edited:
 		if err := b.store.editText(ctx, chat, p.target, p.edit, p.editTime, p.msg.rawPayload); err != nil {
 			b.log.Warnf("edit %s in %s: %v", p.target, chat, err)
@@ -1710,11 +1775,13 @@ func (b *Backend) onHistory(e *events.HistorySync) {
 		}
 		cd := historyConv{jid: jid, isGroup: jid.Server == types.GroupServer}
 		if conv.LimitSharing != nil {
-			b.setLimitSharing(ctx, jid.String(), conv.GetLimitSharing(), conv.GetLimitSharingSettingTimestamp())
+			b.setLimitSharing(ctx, jid.String(), conv.GetLimitSharing(), conv.GetLimitSharingSettingTimestamp(), false)
 		}
 		for _, gp := range conv.GetParticipant() {
-			if who, err := types.ParseJID(gp.GetUserJID()); err == nil && cd.isGroup {
-				b.setMemberLabel(ctx, jid.String(), who, gp.GetMemberLabel())
+			// A changed tag goes to the member list and the loaded messages.
+			if who, err := types.ParseJID(gp.GetUserJID()); err == nil && cd.isGroup &&
+				b.setMemberLabel(ctx, jid.String(), who, gp.GetMemberLabel()) {
+				b.emitLabel(jid.String(), who, gp.GetMemberLabel())
 			}
 		}
 		if cd.isGroup || isChannel(jid) {

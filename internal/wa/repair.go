@@ -36,13 +36,21 @@ func (b *Backend) RepairChatSync() {
 	_ = b.store.setMetaValue(b.ctx, appStateResyncKey+":"+string(name), "")
 	b.emit(model.NoticeEvent{Text: "Repairing chat sync. Keep your phone online and unlocked."})
 	go func() {
-		if _, err := cli.SendPeerMessage(b.ctx, whatsmeow.BuildAppStateRecoveryRequest(name)); err != nil {
-			b.log.Warnf("repair chat sync: ask the phone for %s: %v", name, err)
-		}
 		// A refetch starts from the server's snapshot; if its hash is the
-		// broken one, only the phone's copy can heal the collection.
+		// broken one, only the phone's copy can heal the collection. Try
+		// the snapshot first, and ask the phone only if this device still
+		// holds no state afterwards, so a snapshot refetch and the phone's
+		// recovery copy never race to overwrite each other.
 		if err := cli.FetchAppState(b.ctx, name, true, false); err != nil {
 			b.log.Warnf("repair chat sync: refetch %s: %v", name, err)
 		}
+		if v, _, err := cli.Store.AppState.GetAppStateVersion(b.ctx, string(name)); err == nil && v != 0 {
+			return
+		}
+		if _, err := cli.SendPeerMessage(b.ctx, whatsmeow.BuildAppStateRecoveryRequest(name)); err != nil {
+			b.log.Warnf("repair chat sync: ask the phone for %s: %v", name, err)
+			return
+		}
+		b.log.Infof("repair chat sync: asked the phone for %s", name)
 	}()
 }

@@ -77,6 +77,7 @@ var (
 	icDoodles       = icon.Brush
 	icLockOutline   = icon.Lock
 	icShield        = icon.Security
+	icAdminBadge    = icon.ShieldPersonFill
 	icSettings      = icon.Settings
 	icGroupAdd      = icon.GroupAdd
 	icLink          = icon.Link
@@ -87,6 +88,7 @@ var (
 	icAddToList     = icon.SwitchAccount
 	icClear         = icon.DoNotDisturbOn
 	icThumbDown     = icon.ThumbDown
+	icThumbUp       = icon.ThumbUp // a group's reactions (info panel)
 	icChevronRight  = icon.ChevronRight
 	icDelete        = icon.Delete
 	icDragHandle    = icon.DragHandle
@@ -128,6 +130,8 @@ var (
 	icVolumeFill    = icon.VolumeUpFill
 	icVolumeOffFill = icon.VolumeOffFill
 	icSoundBars     = icon.SoundBars
+	icDiamond       = icon.Diamond // the sticker picker's premium button
+	icDiamondFill   = icon.DiamondFill
 	icMusic         = icon.MusicNote // a status's song (status.go)
 
 	// Settings > Performance.
@@ -149,6 +153,7 @@ var (
 	icDeleteSweep     = icon.DeleteSweep
 	icBackspace       = icon.Backspace
 	icScheduleSend    = icon.ScheduleSend
+	icSchedule        = icon.Schedule
 	icBedtime         = icon.Bedtime
 	icVisibilityOff   = icon.VisibilityOff
 	icVisibility      = icon.Visibility

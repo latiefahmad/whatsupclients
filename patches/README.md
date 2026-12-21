@@ -4,8 +4,10 @@
 text library) to use far less memory for fonts, and `hypermeow.patch` patches
 hypermeow (`github.com/polymorfa/hypermeow`) so it decrypts status updates,
 can send to some of status@broadcast, can take scheduled messages back, asks
-for missed messages in batches, sends stickers with a sound as stickers and
-sends chat themes as chat themes.
+for missed messages in batches, sends stickers with a sound as stickers,
+sends chat themes as chat themes, reads a group's Send message history
+setting, and can send a message to some of a group's members (a group
+history bundle).
 `go.mod` replaces the modules with `third_party/typesetting` and
 `third_party/hypermeow`, which `apply.sh` builds from the Go module cache and
 which are not checked in:
@@ -51,6 +53,16 @@ What `hypermeow.patch` does (marked `WhatsUpClients patch`):
   goes as `type="media"` with `mediatype="chat_theme"`, without which phones
   drop it, and `MediaChatWallpaper` uploads and downloads its photo.
   `chattheme_patch_test.go` checks it.
+- `group.go`, `types/group.go`: a group node's
+  `member_share_group_history_mode` is parsed into `GroupInfo`'s
+  `MemberShareHistoryMode`, so the app knows whether only admins may share a
+  group's recent messages with people they add ("Send message history").
+- `send.go`: `SendRequestExtra.GroupRecipients` sends a group message to the
+  people it lists (and your own devices) alone, encrypted to each of their
+  devices rather than with the group's sender key, as WhatsApp Web sends a
+  group history bundle to the people just added (`sendGroupDirect`).
+  `upload.go`: `UploadGroupHistory` uploads such a bundle under document
+  keys and the `group-history` MMS path.
 - `offline_patch.go`, `client.go`: missed stanzas are asked for in batches
   (`<ib><offline_batch count="200"/></ib>`). The login says pull mode, but
   nothing asked, and the server sent about 20 messages a second (10,000 of them
@@ -58,6 +70,16 @@ What `hypermeow.patch` does (marked `WhatsUpClients patch`):
   asks again while two batches or less are left, so at most 600 are under way.
   The handler queue holds 2048 for that (256 upstream): a full one resets the
   connection. `offline_patch_test.go` checks it.
+- `appstate/decode.go`: a snapshot whose stored MAC doesn't match its records
+  is tolerated, as patches already were in hypermeow. A companion that once
+  sent a patch encoded from a divergent hash poisons the server's stored
+  hash for that collection, after which every snapshot fetch fails
+  verification and nothing in it (a deletion for me, a cleared chat) ever
+  syncs again except through the phone's recovery copy — which the phone
+  answers late or not at all. Every record's content and index MAC is still
+  verified and decrypted; only the collection-level equality is skipped, and
+  the hash computed from the records becomes the local state. Drop once
+  hypermeow tolerates it.
 
 After `go get github.com/polymorfa/hypermeow@main` run `apply.sh` again; if
 the hunk no longer applies, regenerate the patch as below.

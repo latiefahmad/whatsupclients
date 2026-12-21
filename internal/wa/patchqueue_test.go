@@ -40,14 +40,30 @@ func TestPatchKeptWhenSendFails(t *testing.T) {
 	}
 }
 
+// fillPending puts nchanges waiting changes for regular_high straight into
+// the queue: enqueueing them one by one would rewrite the whole queue to
+// the database on every call.
+func fillPending(b *Backend, n int) {
+	pending := make([]pendingPatch, 0, n)
+	for i := 0; i < n; i++ {
+		pending = append(pending, pendingPatch{
+			Name:    string(appstate.WAPatchRegularHigh),
+			Index:   []string{appstate.IndexDeleteMessageForMe, "c@s.whatsapp.net", fmt.Sprintf("m%d", i), "0", "0"},
+			Version: 3,
+		})
+	}
+	b.patches.mu.Lock()
+	b.patches.pending = pending
+	b.patches.mu.Unlock()
+}
+
 // TestQueueStopsGrowingAtTheLimit checks the bound that keeps a collection
 // which can never accept a patch from growing for the whole session. The
 // newest changes are the ones kept: they match what the chat shows now.
 func TestQueueStopsGrowingAtTheLimit(t *testing.T) {
 	b := newQueueTestBackend(t)
-	for i := 0; i < maxPendingPerCollection+25; i++ {
-		b.enqueuePatch(deletePatch("c@s.whatsapp.net", fmt.Sprintf("m%d", i)))
-	}
+	fillPending(b, maxPendingPerCollection+25)
+	b.enqueuePatch(deletePatch("c@s.whatsapp.net", fmt.Sprintf("m%d", maxPendingPerCollection+25)))
 	if n := b.pendingLen(); n != maxPendingPerCollection {
 		t.Fatalf("pending: %d, want the limit %d", n, maxPendingPerCollection)
 	}
@@ -59,7 +75,7 @@ func TestQueueStopsGrowingAtTheLimit(t *testing.T) {
 	if first == "m0" {
 		t.Error("the oldest change was kept instead of dropped")
 	}
-	if want := fmt.Sprintf("m%d", maxPendingPerCollection+24); last != want {
+	if want := fmt.Sprintf("m%d", maxPendingPerCollection+25); last != want {
 		t.Errorf("newest kept is %s, want %s", last, want)
 	}
 }
@@ -72,9 +88,7 @@ func TestQueueFullStopsTheRetry(t *testing.T) {
 	if b.queueFull(string(appstate.WAPatchRegularHigh)) {
 		t.Fatal("an empty queue reported full")
 	}
-	for i := 0; i < maxPendingPerCollection; i++ {
-		b.enqueuePatch(deletePatch("c@s.whatsapp.net", fmt.Sprintf("m%d", i)))
-	}
+	fillPending(b, maxPendingPerCollection)
 	if !b.queueFull(string(appstate.WAPatchRegularHigh)) {
 		t.Fatal("a full queue didn't report full")
 	}
@@ -88,12 +102,16 @@ func TestQueueFullStopsTheRetry(t *testing.T) {
 // stuck one can't push out the changes of a healthy one.
 func TestTrimLeavesOtherCollectionsAlone(t *testing.T) {
 	b := newQueueTestBackend(t)
-	low := deletePatch("c@s.whatsapp.net", "low1")
-	low.Type = appstate.WAPatchRegularLow
-	b.enqueuePatch(low)
-	for i := 0; i < maxPendingPerCollection+5; i++ {
-		b.enqueuePatch(deletePatch("c@s.whatsapp.net", fmt.Sprintf("m%d", i)))
-	}
+	fillPending(b, maxPendingPerCollection+5)
+	b.patches.mu.Lock()
+	b.patches.pending = append([]pendingPatch{{
+		Name:    string(appstate.WAPatchRegularLow),
+		Index:   []string{appstate.IndexDeleteMessageForMe, "c@s.whatsapp.net", "low1", "0", "0"},
+		Version: 3,
+	}}, b.patches.pending...)
+	b.patches.mu.Unlock()
+	// One more change over the bound trims regular_high only.
+	b.enqueuePatch(deletePatch("c@s.whatsapp.net", "newest"))
 	b.patches.mu.Lock()
 	defer b.patches.mu.Unlock()
 	for _, q := range b.patches.pending {

@@ -52,6 +52,12 @@ Gotchas already found in the pinned version (v0.10.x):
   `Center` and the corners clear both. Reset `Min` yourself if the child must shrink-wrap.
 - Gio blends colors in linear space, so a translucent overlay looks much stronger than the
   same alpha in CSS. For subtle tints (wallpaper doodles), pre-mix an opaque sRGB color.
+- The wallpaper's doodles (`wallpaper.go`) are Material Symbols in five sizes, each in
+  the weight whose line is about 1 dp at that size (`icon.DoodlesBig` to
+  `DoodlesMicro`, generated), packed at random on a 480 dp tile with rings and
+  sparkles in the gaps, like WhatsApp's pattern; never bundle WhatsApp's own. A box
+  that stands for a chat's background (the theme page's tiles, the member tag's
+  preview) draws it with `wallBox`, so it shows the chat's doodles.
 - `widget.Icon` caches only its last size and color. Icons come from `internal/ui/icon`
   instead, which caches a rasterized image per size and color.
 - If a dependency fails to compile in a way upstream can't (e.g. an import cycle), run
@@ -368,6 +374,14 @@ Gotchas already found in the pinned version (v0.10.x):
   is stored as a `KindWaiting` placeholder, "Waiting for this message". hypermeow sends a
   retry receipt, and the decrypted copy that comes back under the same ID replaces it in
   `putMessage` (and counts as new then); one that shows nothing drops it (`dropWaiting`).
+  A message left out while Restricted chat was on (`<unavailable type="sender_drop"/>`)
+  gets `Restricted`; turning Restricted chat off asks the phone again for the chat's
+  waiting messages (`rerequestWaiting`, retried on connect by `resumeWaiting`), and the
+  message's menu has Request again (`RequestAgain`). Older versions didn't mark those
+  placeholders, so `waiting_legacy` keeps the chats to ask for every waiting message once.
+  A delete that came while Restricted chat was on can't be read and is kept in
+  `wz_lost_revokes`; when the phone has no copy of a restricted waiting message, the
+  first kept delete after it marks it deleted (`phoneLacks`).
 - Status privacy is the `status_privacy` app state action (regular_high, index
   `["status_privacy"]`): a mode, the people of that mode's list only, and every
   audience of your own (`customLists`, the chosen one `isSelected`). The other
@@ -436,6 +450,19 @@ Gotchas already found in the pinned version (v0.10.x):
   last shows. In a group any member may set it, unless only admins edit its settings (`Locked`).
   Other clients send scheme IDs WhatsApp Web lacks (`Red@Minimal`). With `-debug`
   each is logged whole, a photo's media key included.
+- A group's custom default reactions (the reaction bar's six, set with WhatsApp Plus) aren't
+  in its `w:g2` node: they come only as a `<notification type="mex">` from the group,
+  `NotificationGroupCustomReactionsPropertyUpdate`, whose JSON holds
+  `xwa2_notify_group_on_prop_change.properties.group_custom_reactions.default_reactions`.
+  `noteGroupReactions` (`internal/wa/groupreactions.go`) keeps them in `wz_chats.reactions`
+  (`Chat.Reactions`); `barReactions` shows them, and so does the info panel's Group reactions
+  page (`groupReactionRows`, overlays `groupreactions` and `groupreactionpick`), where a click on
+  one picks another for its place (`pickGroupReaction`). WhatsApp Web also reads them as a
+  `<group_reaction_settings>` of up to six `<default_reaction>`s, in a group's node and in a w:gp2
+  notification, and both are read here too. Save and Reset send WhatsApp Web's group
+  property mutation (`xwa2_group_update_property`, query 9418211574894172, `setGroupReactions`)
+  with `update: {group_custom_reactions: {default_reactions: [...]}}`; a w:g2 set of the stanza
+  went unanswered.
 - Missed messages come only when asked for, a batch at a time
   (`<ib><offline_batch count="200"/></ib>`, `offline_patch.go` in hypermeow's patch):
   the login says pull mode, and unasked the server sent about 20 a second, so 10,000
@@ -483,10 +510,21 @@ Gotchas already found in the pinned version (v0.10.x):
 - Deleting a message for me travels in the `regular_high` app state collection. One
   whose snapshot never verifies its hash (`mismatching LTHash`) accepts no change, so
   deletions made here stop reaching the phone and the phone's stop arriving; the refused
-  changes are kept in `wz_meta` (`appstate_pending`, at most 200 per collection) and sent
-  when the collection syncs again (`patchqueue.go`). `RepairChatSync` (Settings > Help >
+  changes are kept in `wz_meta` (`appstate_pending`, at most 10,000 mutations per collection)
+  and sent when the collection syncs again (`patchqueue.go`). `RepairChatSync` (Settings > Help >
   Repair chat sync) does by hand what the app retries hourly: forget the local version and
   ask the phone for a fresh copy.
+- App state sends are serialized (`appStateMu`) and bulk deletions for me are batched
+  (`DeleteMany`, 100 mutations per patch): hypermeow's `SendAppState` encodes from the
+  version/hash it reads first, so concurrent per-message sends raced competing patches
+  from one base and corrupted the local hash chain — a bulk delete from Select used to
+  break `regular_high` for everything. Offline, a delete for me, a clear and a chat
+  delete apply here and queue (`sendAppStateNow` keeps them when there is no client or
+  no state) instead of being refused or dropped. Snapshot decode tolerates a stored
+  snapshot MAC that doesn't match its records (`appstate/decode.go`, WhatsUpClients
+  patch in hypermeow): a poisoned server hash then heals from the snapshot itself —
+  every record's MAC is still verified — instead of waiting on the phone's recovery
+  copy, which can take tens of minutes or never come.
 - A message deleted for me is remembered in `wz_deleted` under every identity its chat is
   stored as, so a later history sync or a re-delivery can't put it back (`putMessage`
   skips it). A message "Keep deleted messages" keeps is the exception, as a revoked
