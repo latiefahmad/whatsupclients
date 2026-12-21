@@ -1786,6 +1786,15 @@ func (u *UI) ShowOverlay(name string, x, y int) {
 		if lastIn != nil {
 			u.openMessageMenu(lastIn)
 		}
+	case "albummenu":
+		// The chat's first album's menu, from its second picture.
+		for _, m := range u.msgs {
+			if ms := u.albumOf(u.selected, m); len(ms) > 1 {
+				u.jumpTo(ms[0].ID)
+				u.openMessageMenu(ms[1])
+				break
+			}
+		}
 	case "reactbar":
 		if lastIn != nil {
 			u.openReactBar(lastIn)

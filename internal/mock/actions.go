@@ -255,7 +255,7 @@ func (b *Backend) PinMessage(m *model.Message, d time.Duration) {
 	b.emit(model.DeletedEvent{ChatID: m.ChatID})
 }
 
-func (b *Backend) SaveMedia(*model.Message) {
+func (b *Backend) SaveMedia(...*model.Message) {
 	b.emit(model.NoticeEvent{Text: "Demo mode doesn't save files."})
 }
 
