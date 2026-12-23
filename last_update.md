@@ -23,6 +23,11 @@ v0.58–v0.64), jadi adopsi dilakukan port manual per-fitur, bukan merge.
   (missed/silenced/answered/durasi dari call log HP). Perubahan backend
   murni aditif: case event `Call*` baru, app-state call log, record history
   sync, flag `quiet` (panggilan terjawab/sinkron tidak unread/tidak notif).
+- `42de72c` — v0.66 scrollbar settle setelah jump (`d66feed`): halaman
+  hanya membuang pesan yang tidak akan dimuat lagi ujung lainnya
+  (`spare()`), scrollbar tidak lagi bergerak sendiri setelah jump.
+  Paging fork ini sinkron (upstream async), jadi `spare` membaca
+  `loadAhead` langsung; test diadaptasi ke paging sinkron + id demo lokal.
 
 ## Ditunda (slice berikutnya, kerjakan satu per satu)
 
@@ -36,6 +41,16 @@ v0.58–v0.64), jadi adopsi dilakukan port manual per-fitur, bukan merge.
   terhadap sinkron realtime, kerjakan terakhir dengan test race upstream
   (`stalesticker_test.go`, `keptsticker_test.go`, `reactholds_test.go`).
 - Fitur KeepInChat upstream: belum ada di fork (model/backend/icon/store).
+- v0.65 switch akun tanpa freeze (`9243706`, PR #46): hanya `lists.go` dan
+  `transfer.go` yang apply bersih; `host.go`/`accounts.go`/`background.go`/
+  `app.go` konflik struktural (event loop dan lifecycle akun lokal berbeda).
+  Refactor threading lifecycle akun — kerjakan sebagai slice khusus dengan
+  test upstream (`accounts_test.go`, `background_test.go`) diadaptasi,
+  jangan setengah jalan.
+- v0.66 carousel display (`50d38aa`, `6bb7254`): belum dinilai overlap-nya;
+  relevan hanya bila sering menerima pesan carousel/offer dari bot/bisnis.
+- v0.66 Interactive message builder: fitur niche pengirim bisnis/bot,
+  `hypermeow.patch` +496 baris — ditunda.
 
 ## Aturan keamanan sinkron realtime (dijaga di setiap slice)
 
@@ -48,7 +63,8 @@ paket terkait (CI tidak tersedia saat ini).
 
 ## Status verifikasi terakhir
 
-`go build ./...`, `go vet ./...`, `go test ./internal/ui/ ./internal/wa/`
-hijau setelah slice calls (`ce918a2`). Smoke test realtime manual
+`go build ./...`, `go vet ./internal/ui/`, `go test ./internal/ui/`
+hijau setelah slice scrollbar (`42de72c`); suite `wa` terakhir hijau di
+slice calls. Smoke test realtime manual
 (kirim/terima teks-media-reaksi, catch-up offline, switch akun) belum
 dijalankan di sesi ini — wajib sebelum branch ini digabung ke `main`.
