@@ -28,13 +28,27 @@ v0.58–v0.64), jadi adopsi dilakukan port manual per-fitur, bukan merge.
   (`spare()`), scrollbar tidak lagi bergerak sendiri setelah jump.
   Paging fork ini sinkron (upstream async), jadi `spare` membaca
   `loadAhead` langsung; test diadaptasi ke paging sinkron + id demo lokal.
+- `e7b2aa1` — v0.69 Time format (jam 12/24): Settings > Chats > Time
+  format (12-hour, 24-hour, atau sistem). Paket baru `internal/daytime`
+  dan `desktop.TwelveHour` dari upstream; semua waktu tampil UI lewat
+  `daytime.Format`, input editor dan teks yang di-parse (`/schedule`,
+  waktu event) tetap 24 jam. Dipilih lewat halaman radio settings
+  seperti theme (fork ini tidak punya dialog choice/`datefmt.go`).
+- `b698ca6` — Gio patch upstream (v0.68, `patches/gio.patch`, 5.620
+  baris) dibangun ke `third_party/gio` oleh `apply.sh` dan di-replace di
+  `go.mod`. Inti yang diadopsi: cache layout/outline Gio dibatasi byte
+  (fix memori teks panjang; test membuktikan 93 MB → <30 MB), plus
+  `MemProfileRate=0` tanpa `-pprof`. Patch yang sama membawa fondasi
+  rowcache (`AddRaster`/`SetUncapped`/retain) — belum dipakai kode
+  aplikasi. Satu test font `gioui.org/widget` sudah gagal juga di Gio
+  stock (pre-existing, bukan patch).
 
 ## Ditunda (slice berikutnya, kerjakan satu per satu)
 
 - v0.62 row reuse (`rowcache.go`, cache glyph/shape `images.go`, FPS
-  counter): bergantung pada `patches/gio.patch` upstream (~1.800 baris,
-  `AddRaster`/`SetUncapped` di Gio). Risiko render/window tersendiri —
-  review dan port patch-nya dulu sebelum rowcache disentuh.
+  counter): `patches/gio.patch` sekarang sudah ada di fork (lihat
+  `b698ca6`), jadi halangannya tinggal port `rowcache.go` + integrasi
+  `app.go`/`conversation.go`/`sidebar.go` + toggle `prefReuseRows`.
 - v0.62 sticker healing (`bc1738a`, `1e73ba0`, `6a02a59`) + account-gate
   saat logout/wipe: `git apply --check` gagal di tree lokal; perlu port
   manual. Jalur ini mepet media-retry receipt dan unduhan — paling sensitif
@@ -63,8 +77,7 @@ paket terkait (CI tidak tersedia saat ini).
 
 ## Status verifikasi terakhir
 
-`go build ./...`, `go vet ./internal/ui/`, `go test ./internal/ui/`
-hijau setelah slice scrollbar (`42de72c`); suite `wa` terakhir hijau di
-slice calls. Smoke test realtime manual
+`go build ./...`, `go vet ./...`, `go test ./internal/ui/ ./internal/daytime/
+./internal/desktop/` hijau setelah slice Gio patch (`b698ca6`). Smoke test realtime manual
 (kirim/terima teks-media-reaksi, catch-up offline, switch akun) belum
 dijalankan di sesi ini — wajib sebelum branch ini digabung ke `main`.
