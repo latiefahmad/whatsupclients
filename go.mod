@@ -45,6 +45,8 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
+replace gioui.org => ./third_party/gio
+
 replace github.com/go-text/typesetting => ./third_party/typesetting
 
 replace github.com/polymorfa/hypermeow => ./third_party/hypermeow

@@ -31,5 +31,6 @@ build() {
 	echo "patched $module $version into $dst"
 }
 
+build gioui.org gio gio.patch
 build github.com/go-text/typesetting typesetting typesetting.patch
 build github.com/polymorfa/hypermeow hypermeow hypermeow.patch

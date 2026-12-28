@@ -11,6 +11,7 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"path/filepath"
+	"runtime"
 	rdebug "runtime/debug"
 	"slices"
 	"strings"
@@ -66,6 +67,9 @@ func main() {
 	rdebug.SetGCPercent(50)
 	if *pprofAddr != "" {
 		go func() { log.Println(http.ListenAndServe(*pprofAddr, nil)) }()
+	} else {
+		// Nobody reads the heap profile then, and its records only grow.
+		runtime.MemProfileRate = 0
 	}
 
 	if *dataDir == defaultDataDir() {
