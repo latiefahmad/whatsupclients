@@ -17,6 +17,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/ui/icon"
 )
@@ -397,7 +398,7 @@ func (u *UI) infoRows(gtx C, c *model.Chat, info *model.ChatInfo) []layout.Widge
 		if info.CreatedBy != "" {
 			by = " by " + info.CreatedBy
 		}
-		txt := "Group created" + by + ", on " + info.Created.Format("2/1/2006") + " at " + info.Created.Format("15:04")
+		txt := "Group created" + by + ", on " + info.Created.Format("2/1/2006") + " at " + daytime.Format(info.Created)
 		rows = append(rows, func(gtx C) D {
 			return layout.Inset{Left: infoPadX, Right: 24, Top: 15.5, Bottom: 40}.Layout(gtx,
 				u.label(15, txt, p.TextSecondary, labelOpts{maxLines: 2}).Layout)

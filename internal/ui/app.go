@@ -415,6 +415,7 @@ func New(b model.Backend) *UI {
 	u.lock = newAppLock(b)
 	if b != nil { // nil in some tests
 		u.applyTheme()
+		u.readClock()
 		u.doodles = prefOn(b, prefDoodles)
 		u.autoPhotos = model.AutoDownload(b.Pref, model.MediaImage)
 		u.loadZoom()
@@ -2379,6 +2380,9 @@ func (u *UI) ShowOverlay(name string, x, y int) {
 		// The App theme page with the Catppuccin palette.
 		u.setScheme("catppuccin")
 		u.ShowPage("apptheme")
+	case "clockdialog":
+		u.ShowPage("chatsettings")
+		u.openClockDialog()
 	case "theme", "themebubble", "themewall", "themecolor":
 		// The Chat theme panel's pages, the chat in Pearl Indigo.
 		u.openChatTheme(u.selected)

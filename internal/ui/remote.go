@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/remote"
 )
@@ -251,9 +252,9 @@ func (u *UI) remoteSettings() settingsSection {
 	case seen.IsZero():
 		sec.note = "No watch has connected yet."
 	case sameDay(seen, u.now()):
-		sec.note = "A watch last connected at " + seen.Format("15:04") + "."
+		sec.note = "A watch last connected at " + daytime.Format(seen) + "."
 	default:
-		sec.note = "A watch last connected on " + seen.Format("Jan 2 at 15:04") + "."
+		sec.note = "A watch last connected on " + seen.Format("Jan 2 at ") + daytime.Format(seen) + "."
 	}
 	return sec
 }

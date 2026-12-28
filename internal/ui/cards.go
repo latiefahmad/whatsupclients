@@ -13,6 +13,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/ui/icon"
 )
@@ -232,7 +233,7 @@ func pollEnds(end, now time.Time) string {
 	case d < 24*time.Hour:
 		return fmt.Sprintf("Ends in %d h", int(d/time.Hour))
 	}
-	return "Ends " + end.Local().Format("2 Jan, 15:04")
+	return "Ends " + end.Local().Format("2 Jan, ") + daytime.Format(end.Local())
 }
 
 // pollShows reports whether a poll's counts show: a quiz's once you've
@@ -658,13 +659,13 @@ func eventWhen(e *model.EventInfo, now time.Time) string {
 	if s.Year() != now.Year() {
 		layout += " 2006"
 	}
-	out := s.Format(layout) + " · " + s.Format("15:04")
+	out := s.Format(layout) + " · " + daytime.Format(s)
 	switch {
 	case e.End.IsZero():
 	case en.YearDay() == s.YearDay() && en.Year() == s.Year():
-		out += " – " + en.Format("15:04")
+		out += " – " + daytime.Format(en)
 	default:
-		out += " – " + en.Format("2 Jan, 15:04")
+		out += " – " + en.Format("2 Jan, ") + daytime.Format(en)
 	}
 	return out
 }

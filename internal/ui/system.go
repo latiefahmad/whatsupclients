@@ -8,6 +8,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 )
 
@@ -49,7 +50,7 @@ func (u *UI) layoutSystem(gtx C, c *model.Chat, m *model.Message, maxW int) D {
 	var mark layout.Widget
 	switch m.Notice {
 	case model.NoticeMissedCall:
-		txt += " at " + m.Time.Format("15:04")
+		txt += " at " + daytime.Format(m.Time)
 		mark = iconW(icCall, 16, p.Danger)
 	case model.NoticeSecurity:
 		mark = iconW(icLock, 14, p.DateChipText)

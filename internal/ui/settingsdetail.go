@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/desktop"
 	"github.com/latiefahmad/whatsupclients/internal/filepick"
 	"github.com/latiefahmad/whatsupclients/internal/model"
@@ -25,6 +26,7 @@ import (
 // Preferences of the Chats and Account settings (Backend.Pref keys).
 const (
 	prefTheme       = "theme"      // "light", "dark" or "" (the system's, the default)
+	prefClock       = "clock"      // "12", "24" or "" (the system's, the default)
 	prefDoodles     = "doodles"    // wallpaper doodles, unless a chat's own theme says (bareWall); on unless "off"
 	prefEnterSend   = "enter_send" // Enter sends; on unless "off"
 	prefSecurityMsg = "security_notifications"
@@ -295,6 +297,13 @@ func (u *UI) settingsSubPage(sub string) []settingsSection {
 			{key: "dark", kind: setRadio, title: themeNames["dark"], on: t == "dark", run: func() { u.setTheme("dark") }},
 			{key: "system", kind: setRadio, title: themeNames[""], on: t != "light" && t != "dark", run: func() { u.setTheme("") }},
 		}}}
+	case "clock":
+		c := u.backend.Pref(prefClock)
+		return []settingsSection{{rows: []settingRow{
+			{key: "12", kind: setRadio, title: clockNames["12"] + " (9:05 PM)", on: c == "12", run: func() { u.setClock("12") }},
+			{key: "24", kind: setRadio, title: clockNames["24"] + " (21:05)", on: c == "24", run: func() { u.setClock("24") }},
+			{key: "system", kind: setRadio, title: clockNames[""], on: c != "12" && c != "24", run: func() { u.setClock("") }},
+		}}}
 	case "avatars":
 		v := u.backend.Pref(model.PrefAvatars)
 		set := func(value, title, sub string) settingRow {
@@ -384,6 +393,8 @@ func (u *UI) categoryPage(k int) []settingsSection {
 					trailing: icChevronRight, run: func() { u.openSettingsSub("avatars") }},
 				{key: "theme", title: "Theme", sub: u.themeSummary(),
 					trailing: icChevronRight, run: func() { u.openSettingsSub("theme") }},
+				{key: prefClock, title: "Time format", sub: clockNames[u.backend.Pref(prefClock)],
+					trailing: icChevronRight, run: func() { u.openSettingsSub("clock") }},
 				{key: "chattheme", title: "Default chat theme",
 					trailing: icChevronRight, run: func() { u.openChatTheme(nil) }},
 				{key: prefEmojiStyle, title: "Emoji style", sub: emojiStyles[emojiStyle()].title,
@@ -635,7 +646,7 @@ func (u *UI) accountSettings() []settingsSection {
 		info = append(info, u.settingInfoRow("lid", "Linked ID (LID)", a.LID))
 	}
 	if !a.Linked.IsZero() {
-		info = append(info, u.settingInfoRow("linked", "Linked on", a.Linked.Format("2 January 2006, 15:04")))
+		info = append(info, u.settingInfoRow("linked", "Linked on", a.Linked.Format("2 January 2006, ")+daytime.Format(a.Linked)))
 	}
 	info = append(info, u.settingInfoRow("device", "This device", appName+" on "+osName()))
 	secure := b.Pref(prefSecurityMsg) == "on"
@@ -866,6 +877,34 @@ func (u *UI) blockedContacts() []settingsSection {
 			}})
 	}
 	return []settingsSection{sec}
+}
+
+// clockNames names the values of prefClock.
+var clockNames = map[string]string{"": "System default", "12": "12-hour", "24": "24-hour"}
+
+// systemTwelveHour asks the system for its clock (tests pin it).
+var systemTwelveHour = desktop.TwelveHour
+
+// readClock follows the clock chosen in Settings, or the system's. Like the
+// theme's, that is read again when the window gets focus, for a change made
+// meanwhile.
+func (u *UI) readClock() {
+	c := u.backend.Pref(prefClock)
+	if daytime.SetTwelve(c == "12" || c != "24" && systemTwelveHour()) {
+		u.settings.stale = true // settings that say when
+	}
+}
+
+// openClockDialog opens the Time format settings page, the way the theme
+// is picked there. Kept for the clockdialog overlay (cmd/screenshot).
+func (u *UI) openClockDialog() { u.openSettingsSub("clock") }
+
+// setClock remembers the clock ("12", "24" or "" for the system's) and
+// writes times by it.
+func (u *UI) setClock(c string) {
+	u.backend.SetPref(prefClock, c)
+	u.readClock()
+	u.settings.stale = true
 }
 
 // themeNames names the values of prefTheme.

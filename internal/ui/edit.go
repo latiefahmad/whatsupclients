@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 )
 
@@ -199,5 +200,5 @@ func (u *UI) versionTime(t time.Time) string {
 	if day == "Today" || day == "Yesterday" {
 		day = strings.ToLower(day)
 	}
-	return day + " at " + t.Format("15:04")
+	return day + " at " + daytime.Format(t)
 }

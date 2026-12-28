@@ -12,6 +12,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/ui/icon"
 	"github.com/latiefahmad/whatsupclients/internal/ui/styledtext"
@@ -581,7 +582,7 @@ func (u *UI) changeRows() []layout.Widget {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(u.label(15.5, memberChangeText(ch), p.Text, labelOpts{maxLines: 2}).Layout),
 					layout.Rigid(layout.Spacer{Height: 3}.Layout),
-					layout.Rigid(u.label(13, dateChip(ch.Time, u.now())+" at "+ch.Time.Format("15:04"), p.TextSecondary).Layout),
+					layout.Rigid(u.label(13, dateChip(ch.Time, u.now())+" at "+daytime.Format(ch.Time), p.TextSecondary).Layout),
 				)
 			})
 		})

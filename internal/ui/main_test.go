@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 	// test that expects the open chat to be marked read would fail on CI.
 	idleTime = func() time.Duration { return 0 }
 	systemDark = func() (bool, bool) { return true, true } // the theme tests were drawn in
+	systemTwelveHour = func() bool { return false }          // tests are drawn on the 24-hour clock
 	// Tests click all over the window, Donate among it: a real open would
 	// start a browser (Saweria twice, from the click test) on every run.
 	openTargetHook = func(string) bool { return true }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/latiefahmad/whatsupclients/internal/auto"
 	"github.com/latiefahmad/whatsupclients/internal/command"
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 )
 
@@ -186,7 +187,7 @@ func (u *UI) layoutScheduledFile(gtx C, s *model.Scheduled) D {
 
 // scheduledAt says when a scheduled message goes: "Today at 21:00".
 func scheduledAt(at, now time.Time) string {
-	s := command.Day(at, now) + " at " + at.In(now.Location()).Format("15:04")
+	s := command.Day(at, now) + " at " + daytime.Format(at.In(now.Location()))
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
@@ -845,7 +846,8 @@ func flow(gtx C, gap int, children []layout.Widget) D {
 }
 
 // scheduleArg writes t as a date and time: "today 21:00", "tomorrow
-// 08:00" or "25/12/2026 09:00".
+// 08:00" or "25/12/2026 09:00". It stays on the 24-hour clock: it is the
+// text a /schedule command is parsed from, not only display.
 func scheduleArg(t, now time.Time) string {
 	t = t.In(now.Location())
 	switch d := command.Day(t, now); d {

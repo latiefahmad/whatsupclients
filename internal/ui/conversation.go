@@ -18,6 +18,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/ui/styledtext"
 )
@@ -927,7 +928,7 @@ func (u *UI) layoutMeta(gtx C, m *model.Message, col color.NRGBA, tickCol *color
 			layout.Rigid(u.label(12.5, "Edited", col).Layout),
 			layout.Rigid(layout.Spacer{Width: 4}.Layout))
 	}
-	children = append(children, layout.Rigid(u.label(12.5, m.Time.Format("15:04"), col).Layout))
+	children = append(children, layout.Rigid(u.label(12.5, daytime.Format(m.Time), col).Layout))
 	// A channel's updates have no receipts: only one still going shows.
 	if m.FromMe && m.Kind != model.KindDeleted && m.Call == nil &&
 		(!isChannelID(m.ChatID) || m.Receipt == model.Pending || m.Receipt == model.Failed) {

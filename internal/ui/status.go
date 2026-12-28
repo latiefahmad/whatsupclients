@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"github.com/latiefahmad/whatsupclients/internal/daytime"
 	"github.com/latiefahmad/whatsupclients/internal/model"
 	"github.com/latiefahmad/whatsupclients/internal/ui/icon"
 )
@@ -41,11 +42,11 @@ type statusState struct {
 func statusTime(t, now time.Time) string {
 	switch {
 	case sameDay(t, now):
-		return "Today at " + t.Format("15:04")
+		return "Today at " + daytime.Format(t)
 	case sameDay(t, now.AddDate(0, 0, -1)):
-		return "Yesterday at " + t.Format("15:04")
+		return "Yesterday at " + daytime.Format(t)
 	}
-	return t.Format("02/01/2006") + " at " + t.Format("15:04")
+	return t.Format("02/01/2006") + " at " + daytime.Format(t)
 }
 
 // layoutStatusList draws the Status page: your own status, then recent
