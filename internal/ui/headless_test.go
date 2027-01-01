@@ -24,6 +24,7 @@ func newHost(b model.Backend, o Options) *host {
 	}
 	h.remoteCalls = make(chan func(), 8)
 	h.notes = newNotifier(b, h)
+	h.loadWindow()
 	return h
 }
 
