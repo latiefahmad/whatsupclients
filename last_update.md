@@ -42,6 +42,17 @@ v0.58–v0.64), jadi adopsi dilakukan port manual per-fitur, bukan merge.
   rowcache (`AddRaster`/`SetUncapped`/retain) — belum dipakai kode
   aplikasi. Satu test font `gioui.org/widget` sudah gagal juga di Gio
   stock (pre-existing, bukan patch).
+- `7c08971` — v0.70 chat ribuan unread tanpa freeze (`5d82e7c`): pesan
+  unread pertama ditemukan dalam satu query backend
+  (`FirstUnread`/`UnreadMentions`, `model.Unread` bersama UI/wa/mock),
+  divider mendarat tanpa membekukan window. Fork ini sinkron
+  (`PagesAsync=false`), jadi load berjalan inline; hunk remote-client
+  upstream dilewati (tidak ada remote client di fork).
+- `928e7ac` — v0.70 ukuran window diingat (`096e559`): pref `window`
+  (app pref) dibaca saat start, ditulis saat lose-focus/close/quit,
+  `desktop.Minimized` membedakan window minimized. Media panel: tab
+  menumpuk di window sempit, grid tetap lima kolom sampai tile 120dp.
+  Hunk `gio.patch` (Wayland) ikut ter-apply ke patch lokal.
 
 ## Ditunda (slice berikutnya, kerjakan satu per satu)
 
@@ -77,7 +88,8 @@ paket terkait (CI tidak tersedia saat ini).
 
 ## Status verifikasi terakhir
 
-`go build ./...`, `go vet ./...`, `go test ./internal/ui/ ./internal/daytime/
-./internal/desktop/` hijau setelah slice Gio patch (`b698ca6`). Smoke test realtime manual
+`go build ./...`, `go vet ./...`, `go test ./internal/ui/ ./internal/wa/
+./internal/model/ ./internal/daytime/ ./internal/desktop/` hijau setelah
+slice window size (`928e7ac`). Smoke test realtime manual
 (kirim/terima teks-media-reaksi, catch-up offline, switch akun) belum
 dijalankan di sesi ini — wajib sebelum branch ini digabung ke `main`.
