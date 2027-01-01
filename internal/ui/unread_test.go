@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"testing"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -113,5 +114,53 @@ func TestUnreadDivider(t *testing.T) {
 		if r.kind == rowUnread {
 			t.Error("a divider in a read chat")
 		}
+	}
+}
+
+// TestUnreadThousands opens a chat with thousands unread and checks the
+// divider lands on the first unread message and its mention is found.
+// Adapted from upstream: this fork's backend is synchronous (PagesAsync
+// false), so there is no gate/wake timing to test — the load runs inline.
+func TestUnreadThousands(t *testing.T) {
+	const all, unread = 5000, 4000
+	b := &longChat{Backend: mock.New(), id: "work"}
+	for i := range all {
+		m := &model.Message{ID: "m" + itoa(i), ChatID: b.id, Text: "message " + itoa(i), Time: testNow().Add(time.Duration(i-all) * time.Minute)}
+		if i == all-unread+300 {
+			m.Text = string(model.MentionNotifies) + "@You\u2069 look"
+		}
+		b.msgs = append(b.msgs, m)
+	}
+	u := New(b)
+	u.Start(func() {})
+	c := u.chatByID(b.id)
+	if c == nil {
+		u.applyEvents()
+		c = u.chatByID(b.id)
+	}
+	var ops op.Ops
+	frame := func() {
+		ops.Reset()
+		u.Layout(layout.Context{Ops: &ops, Now: testNow(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1100, 700))})
+	}
+	c.Unread = unread
+	u.open(c)
+	frame()
+	frame()
+	first := "m" + itoa(all-unread)
+	divider := -1
+	for i, r := range u.rows(u.selected) {
+		if r.kind == rowUnread {
+			divider = i
+			break
+		}
+	}
+	if divider < 0 || u.conv.unread.id != first || u.conv.unread.n != unread {
+		t.Errorf("divider at row %d, %+v", divider, u.conv.unread)
+	} else if p := u.conv.list.Position; divider < p.First || divider >= p.First+p.Count {
+		t.Errorf("the divider at row %d isn't on screen (%d and on)", divider, p.First)
+	}
+	if m := u.conv.float.mentions; len(m) != 1 || m[0] != "m"+itoa(all-unread+300) {
+		t.Errorf("mentions %q", m)
 	}
 }

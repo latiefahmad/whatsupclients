@@ -684,6 +684,24 @@ func (m *Message) ForMe(meID string) bool {
 	return q != nil && (q.Sender == "You" || q.SenderID != "" && q.SenderID == meID)
 }
 
+// Unread looks through ms, oldest first, for the newest n that others sent:
+// the oldest of them, those that are ForMe, and how many of n are older than
+// ms.
+func Unread(ms []*Message, meID string, n int) (first string, forMe []string, left int) {
+	for i := len(ms) - 1; i >= 0 && n > 0; i-- {
+		m := ms[i]
+		if m.FromMe || m.Kind == KindSystem {
+			continue
+		}
+		n--
+		if first = m.ID; m.ForMe(meID) {
+			forMe = append(forMe, m.ID)
+		}
+	}
+	slices.Reverse(forMe)
+	return first, forMe, n
+}
+
 // Draft is an outgoing text message.
 type Draft struct {
 	Text string
@@ -1888,6 +1906,18 @@ type Backend interface {
 	// MessagesFrom returns up to limit messages from message id (included)
 	// on, oldest first. It returns none when id isn't stored.
 	MessagesFrom(chatID, id string, limit int) []*Message
+	// FirstUnread is the oldest of the newest n messages others sent in a
+	// chat (system messages aren't any), or the oldest at all with fewer
+	// stored.
+	FirstUnread(chatID string, n int) (id string)
+	// UnreadMentions are those of the newest n that mention or reply to you
+	// (Message.ForMe), oldest first.
+	UnreadMentions(chatID, meID string, n int) (ids []string)
+	// PagesAsync reports whether MessagesBefore, MessagesFrom, FirstUnread
+	// and UnreadMentions may run on another goroutine while the UI goes on
+	// using the backend: the open chat's next page then loads ahead of the
+	// scroll, off the UI goroutine.
+	PagesAsync() bool
 	// SearchMessages looks in the background for up to limit messages of
 	// a chat whose SearchKey contains the query's, newest first. A
 	// SearchEvent brings the results; a new search cancels the last one.

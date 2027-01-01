@@ -61,6 +61,9 @@ type UI struct {
 	// volume is the sound's volume, 0 to 1 (volume.go).
 	volume float32
 	now    func() time.Time
+	// wake redraws the UI from another goroutine (unread.go's load); the
+	// notify Start got. Nil until Start.
+	wake   func()
 	window *app.Window // nil when rendering headless
 	host   *host       // nil when rendering headless (see Run)
 	deco   widget.Decorations
@@ -335,6 +338,8 @@ type UI struct {
 		float convFloat
 		// unread is the "N unread messages" divider (unread.go).
 		unread unreadDivider
+		// finding is what looks for where that goes, while it does.
+		finding *unreadLoad
 		// olderMore and newerMore report stored messages past either end
 		// of msgs (see paging.go).
 		olderMore, newerMore bool
@@ -458,6 +463,7 @@ func New(b model.Backend) *UI {
 // Start loads the stored chats and starts the backend. notify is called
 // (from any goroutine) whenever the UI should redraw.
 func (u *UI) Start(notify func()) {
+	u.wake = notify
 	u.images.invalidate = notify
 	u.emojiImgs.invalidate = notify
 	if emojiStore != nil {

@@ -631,6 +631,11 @@ func (b *Backend) MessagesFrom(chatID, id string, limit int) []*model.Message {
 	return b.resolveMessages(chatID, raw, err)
 }
 
+// PagesAsync reports whether paging may leave the UI goroutine. This
+// backend's pages are read synchronously (the store is not safe for the
+// UI to outlast a switch), so unread.go's load runs inline.
+func (b *Backend) PagesAsync() bool { return false }
+
 func (b *Backend) SearchMessages(chatID, query string, limit int) {
 	ctx, cancel := context.WithCancel(b.ctx)
 	running := &b.searchCancel

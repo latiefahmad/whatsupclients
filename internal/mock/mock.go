@@ -268,6 +268,18 @@ func (b *Backend) MessagesBefore(chatID, id string, limit int) []*model.Message 
 	return append([]*model.Message(nil), m[max(0, i-limit):i]...)
 }
 
+func (b *Backend) FirstUnread(chatID string, n int) string {
+	id, _, _ := model.Unread(b.msgs[chatID], "", n)
+	return id
+}
+
+func (b *Backend) UnreadMentions(chatID, meID string, n int) []string {
+	_, ids, _ := model.Unread(b.msgs[chatID], meID, n)
+	return ids
+}
+
+func (b *Backend) PagesAsync() bool { return false }
+
 func (b *Backend) MessagesFrom(chatID, id string, limit int) []*model.Message {
 	m := b.msgs[chatID]
 	i := slices.IndexFunc(m, func(m *model.Message) bool { return m.ID == id })
