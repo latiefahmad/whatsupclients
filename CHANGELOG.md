@@ -9,6 +9,34 @@ for the tagged version to GitHub **verbatim** as the release notes. Conventions:
 - Everything under the heading until the next `## [` heading is published as-is.
 - Write for end users: what is new, what is fixed, and which file to download.
 
+## [v1.9.45] - 2027-01-01
+
+### ✨ New
+
+- **Voice and video calls in your chats** — calls now show as cards in the chat they happened in, like on your phone: missed calls in red, silenced calls ("While in Do Not Disturb"), how long a call lasted, "Answered on another device", and "No answer" for your own. The chat list and notifications show calls too.
+
+- **Albums act as one message** — right-click anywhere on an album for its menu: React and Pin go to the whole album, and Forward, Star, Download and Delete take every picture. With **Keep deleted messages** on, you can reply to a message its sender deleted.
+
+- **Member tags and the Admin pill** — set your own tag in a group ("Tech lead") from your row of the member list; others' tags show beside their names. Admins' messages show an amber **Admin** pill once the admin turns on **Show admin tag in chat**. The group info panel now follows WhatsApp Web's order, and **Group permissions** gains **Send message history**.
+
+- **Restricted chat recovery** — while a chat's Restricted chat is on, its messages are marked as unavailable on linked devices; once it's off, the app asks your phone for them again (a waiting message's menu also has **Request again**).
+
+- **Group default reactions** — groups that set their own default reactions (WhatsApp Plus) offer them in the reaction bar; the group's info has a new **Group reactions** page to see and change them.
+
+- **Time format** — Settings > Chats > Time format picks a 12-hour clock, a 24-hour one, or the system's (the default).
+
+- **The window opens at the size it had** — maximized or not; the Media panel fits narrow windows with its tabs on their own row.
+
+### 🐛 Fixes
+
+- **Opening a chat with thousands unread no longer freezes** — the first unread message is found in one step instead of paging back through the chat.
+
+- **Long texts no longer fill the memory** — typing in a long message used to keep hundreds of MB until the window closed; text layouts are now bounded by size.
+
+- **The scrollbar no longer wiggles after a jump** to an old message.
+
+- **Smoother wheel scrolling** — the mouse wheel glides like WhatsApp Web in Chrome, carrying its speed into the next notch instead of lurching.
+
 ## [v1.9.44] - 2026-11-30
 
 ### ✨ New
